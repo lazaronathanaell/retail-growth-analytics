@@ -28,10 +28,20 @@ function normalizeUf(value) {
   return m ? m[0] : "";
 }
 
-function createDivergingScale(values, { scheme = d3.interpolateRdBu } = {}) {
+/**
+ * Escala divergente da identidade visual: terracota (pior) -> areia (neutro)
+ * -> petróleo (melhor). Mais segura para daltonismo que vermelho/verde.
+ */
+function editorialDiverging() {
+  const negative = d3.interpolateRgb("#ad4630", "#e9dfcd");
+  const positive = d3.interpolateRgb("#e9dfcd", "#1e6b63");
+  return (t) => (t < 0.5 ? negative(t / 0.5) : positive((t - 0.5) / 0.5));
+}
+
+function createDivergingScale(values, { scheme = editorialDiverging() } = {}) {
   const finite = (values || []).filter((v) => typeof v === "number" && Number.isFinite(v));
   const maxAbs = finite.length ? d3.max(finite.map((v) => Math.abs(v))) : 0;
-  if (!maxAbs) return { color: () => "#eef2ff", maxAbs: 0 };
+  if (!maxAbs) return { color: () => "#e0d5c1", maxAbs: 0 };
   return {
     maxAbs,
     color: d3.scaleDiverging([-maxAbs, 0, maxAbs], scheme),
@@ -49,6 +59,7 @@ function renderUfChoropleth({
   showLeaderLines, // boolean
   calloutStackUfs, // string[] (optional): UFs to place outside in a vertical stack
   insideSmallUfs, // string[] (optional): UFs to keep inside but smaller font/padding
+  labelOffsets, // { UF: [dx, dy] } (optional): ajuste fino de rótulo preso ao centroide
   formatLegend, // fn(number)->string
   formatValue, // fn(number)->string
   infoByUf, // Map<UF, {lines:string[]}> optional
@@ -92,11 +103,11 @@ function renderUfChoropleth({
     .attr("fill", (d) => {
       const uf = normalizeUf(d?.properties?.SIGLA);
       const v = valueByUf?.get?.(uf);
-      if (typeof v !== "number" || !Number.isFinite(v)) return "#eef2ff";
+      if (typeof v !== "number" || !Number.isFinite(v)) return "#e0d5c1";
       return color(v);
     })
-    .attr("stroke", "rgba(0,0,0,.25)")
-    .attr("stroke-width", 1.5)
+    .attr("stroke", "#c6b69c")
+    .attr("stroke-width", 0.9)
     .on("mousemove", (event, d) => {
       const uf = normalizeUf(d?.properties?.SIGLA);
       const nome = d?.properties?.Estado ?? "";
@@ -136,7 +147,7 @@ function renderUfChoropleth({
         .attr("orient", "auto-start-reverse")
         .append("path")
         .attr("d", "M 0 0 L 10 5 L 0 10 z")
-        .attr("fill", "rgba(0,0,0,.35)");
+        .attr("fill", "rgba(33,28,22,.35)");
     }
 
     const labelData = features
@@ -144,8 +155,18 @@ function renderUfChoropleth({
         const uf = normalizeUf(d?.properties?.SIGLA);
         const lines = labelLinesByUf?.get?.(uf) || null;
         const [cx, cy] = path.centroid(d);
+        const [dx, dy] = labelOffsets?.[uf] ?? [0, 0];
         const small = smallInside.has(uf);
-        return { d, uf, lines, cx, cy, pinned: stackUfs.has(uf), small, locked: small };
+        return {
+          d,
+          uf,
+          lines,
+          cx: cx + dx,
+          cy: cy + dy,
+          pinned: stackUfs.has(uf),
+          small,
+          locked: small,
+        };
       })
       .filter((x) => x.uf && x.lines && x.lines.length);
 
@@ -180,7 +201,7 @@ function renderUfChoropleth({
       });
     });
 
-    merged.select("text.label-txt").attr("fill", "rgba(0,0,0,.88)").style("pointer-events", "none");
+    merged.select("text.label-txt").attr("fill", "#211c16").style("pointer-events", "none");
 
     merged.select("rect.label-bg").each(function sizeBg() {
       const rect = d3.select(this);
@@ -196,8 +217,8 @@ function renderUfChoropleth({
         .attr("y", bbox.y - padY)
         .attr("width", bbox.width + padX * 2)
         .attr("height", bbox.height + padY * 2)
-        .attr("fill", "rgba(255,255,255,.62)")
-        .attr("stroke", "rgba(0,0,0,.12)");
+        .attr("fill", "rgba(255,253,248,.86)")
+        .attr("stroke", "rgba(33,28,22,.14)");
     });
 
     // Avoid overlap using a force layout, and draw leader lines from state centroid -> label.
@@ -327,7 +348,7 @@ function renderUfChoropleth({
           .join("path")
           .attr("class", "leader")
           .attr("fill", "none")
-          .attr("stroke", "rgba(0,0,0,.35)")
+          .attr("stroke", "rgba(33,28,22,.32)")
           .attr("stroke-width", 1.5)
           .attr("marker-end", `url(#${svgId}__arrow)`)
           .attr("d", (d) => {
@@ -348,8 +369,19 @@ function renderUfChoropleth({
   // Title overlay
   if (title || subtitle) {
     const t = svg.append("g").attr("transform", "translate(14,18)");
-    if (title) t.append("text").text(title).attr("fill", "rgba(255,255,255,.92)").attr("font-size", 14).attr("font-weight", 700);
-    if (subtitle) t.append("text").text(subtitle).attr("y", 16).attr("fill", "rgba(167,180,214,.95)").attr("font-size", 12).attr("font-weight", 600);
+    if (title)
+      t.append("text")
+        .text(title)
+        .attr("fill", "#211c16")
+        .attr("font-size", 14)
+        .attr("font-weight", 700);
+    if (subtitle)
+      t.append("text")
+        .text(subtitle)
+        .attr("y", 16)
+        .attr("fill", "#6b6154")
+        .attr("font-size", 12)
+        .attr("font-weight", 600);
   }
 
   // Legend (min/0/max)

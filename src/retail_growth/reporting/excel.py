@@ -20,10 +20,10 @@ from retail_growth.config import AnalysisConfig
 from retail_growth.pipeline import Analysis
 from retail_growth.schema import COLUMNS
 
-_HEADER_FILL = PatternFill("solid", fgColor="1F2937")
-_HEADER_FONT = Font(color="FFFFFF", bold=True, size=10)
-_BORDER = Border(bottom=Side(style="thin", color="E5E7EB"))
-_TITLE_FONT = Font(bold=True, size=10, color="6B7280")
+_HEADER_FILL = PatternFill("solid", fgColor="211C16")
+_HEADER_FONT = Font(color="F5F0E7", bold=True, size=10)
+_BORDER = Border(bottom=Side(style="thin", color="E2D7C5"))
+_TITLE_FONT = Font(bold=True, size=10, color="6B6154")
 
 _PERCENT_SUFFIXES = ("_yoy", "_share", "_pct")
 _PERCENT_PREFIXES = ("conversion_", "potential_pct", "headroom_pct")
@@ -99,12 +99,12 @@ def _add_color_scale(worksheet: Any, column_name: str = "net_sales_yoy") -> None
         f"{letter}2:{letter}{last_row}",
         ColorScaleRule(
             start_type="min",
-            start_color="F8696B",
+            start_color="AD4630",
             mid_type="num",
             mid_value=0,
-            mid_color="FFFFFF",
+            mid_color="F5F0E7",
             end_type="max",
-            end_color="63BE7B",
+            end_color="1E6B63",
         ),
     )
 

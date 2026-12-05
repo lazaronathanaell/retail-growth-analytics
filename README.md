@@ -12,6 +12,8 @@
 > e prova que a resposta aguenta questionamento (bootstrap, encolhimento bayesiano e
 > análise de sensibilidade de pesos).
 
+![Prévia do relatório — visão geral com KPIs e mapa por UF](docs/img/relatorio-visao-geral.png)
+
 ---
 
 ## Em 30 segundos
@@ -126,6 +128,8 @@ Todo índice ponderado carrega julgamento. Em vez de esconder isso, o pipeline r
 Resultado honesto: **4 das 10 primeiras** UFs são realmente estáveis (≥90% das simulações).
 As demais são sensíveis a escolha de peso e vêm marcadas como tal.
 
+![Matriz momento × folga de produtividade e estabilidade do ranking](docs/img/relatorio-potencial.png)
+
 ---
 
 ## Como rodar
@@ -229,6 +233,7 @@ contrariar o relatório.
 | **Payload único** | HTML e PPTX nunca divergem; o Excel é gerado do mesmo objeto `Analysis`. |
 | **Testes de invariantes** | Em vez de comparar números mágicos, testamos a **identidade** da decomposição, monotonicidade do score e reprodutibilidade com a mesma seed. |
 | **CLI com 3 comandos** | `anonymize`, `qa`, `analyze` — o ciclo inteiro é reproduzível por script. |
+| **Identidade editorial, não "dashboard"** | Papel quente, tinta e serifa nos títulos; cromado em bronze e dados em terracota↔petróleo (escala divergente segura para daltonismo). Sem CDN: o site abre offline e imprime como relatório. |
 
 ## Decisões de ciência de dados
 

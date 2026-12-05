@@ -108,6 +108,22 @@ história muda automaticamente quando a base muda.
 tratamento de zero negativo. Consistência de formatação em três mídias é um
 problema de arquitetura, não de CSS.
 
+### Identidade visual
+
+O relatório usa uma linguagem de **documento impresso**, não de dashboard:
+
+| Token | Valor | Uso |
+|---|---|---|
+| `--paper` / `--surface` | `#f5f0e7` / `#fffdf8` | fundo e cartões (contraste sutil, sem brilho) |
+| `--ink` / `--muted` | `#211c16` / `#6b6154` | texto e texto secundário |
+| `--accent` | `#8a5a2b` (bronze) | **cromado**: links, foco, chamadas |
+| `--positive` / `--negative` | `#1e6b63` / `#ad4630` | **dados**: escala divergente terracota↔petróleo |
+
+Separar "cromado" de "dado" evita o clichê de usar o azul de interface como cor de
+métrica. A escala divergente terracota↔areia↔petróleo é mais segura para daltonismo
+que vermelho↔verde, e a mesma paleta é replicada em CSS, d3 (`charts.js`,
+`maps.js`), Excel (formatação condicional) e PPTX (`Theme`).
+
 ### Templates
 
 Jinja2 com `base.html.j2` + 4 páginas. Os assets (d3, geojson, CSS, JS) são copiados

@@ -6,6 +6,7 @@ formato que um time de negócio espera para reaproveitar o material.
 
 from __future__ import annotations
 
+import contextlib
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,7 +15,7 @@ from typing import Any
 from pptx import Presentation
 from pptx.chart.data import XyChartData
 from pptx.dml.color import RGBColor
-from pptx.enum.chart import XL_CHART_TYPE
+from pptx.enum.chart import XL_CHART_TYPE, XL_MARKER_STYLE
 from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE
 from pptx.enum.text import PP_ALIGN
 from pptx.util import Inches, Pt
@@ -76,20 +77,27 @@ def _fmt_score(value: Any) -> str:
 
 @dataclass(frozen=True, slots=True)
 class Theme:
-    text: RGBColor = RGBColor(17, 24, 39)
-    muted: RGBColor = RGBColor(107, 114, 128)
-    accent: RGBColor = RGBColor(59, 130, 246)
-    good: RGBColor = RGBColor(16, 185, 129)
-    bad: RGBColor = RGBColor(239, 68, 68)
-    grid: RGBColor = RGBColor(229, 231, 235)
-    surface: RGBColor = RGBColor(248, 250, 252)
+    """Mesma identidade do relatório: papel quente, tinta e terracota/petróleo."""
+
+    text: RGBColor = RGBColor(33, 28, 22)
+    muted: RGBColor = RGBColor(107, 97, 84)
+    accent: RGBColor = RGBColor(138, 90, 43)
+    good: RGBColor = RGBColor(30, 107, 99)
+    bad: RGBColor = RGBColor(173, 70, 48)
+    grid: RGBColor = RGBColor(226, 215, 197)
+    surface: RGBColor = RGBColor(239, 231, 217)
+    paper: RGBColor = RGBColor(245, 240, 231)
 
 
 THEME = Theme()
 
 
 def _blank_slide(prs: Presentation):
-    return prs.slides.add_slide(prs.slide_layouts[6])
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    background = slide.background
+    background.fill.solid()
+    background.fill.fore_color.rgb = THEME.paper
+    return slide
 
 
 def _add_title(slide, title: str, subtitle: str | None = None) -> None:
@@ -158,20 +166,25 @@ def _add_table(slide, x, y, w, h, columns: list[str], rows: list[list[str]]) -> 
                 paragraph.font.size = Pt(9.5)
                 paragraph.font.color.rgb = THEME.text
             cell.fill.solid()
-            cell.fill.fore_color.rgb = RGBColor(255, 255, 255)
+            cell.fill.fore_color.rgb = THEME.paper
 
 
 def _diverging_color(value: float, max_abs: float) -> RGBColor:
+    """Terracota -> areia -> petróleo, a mesma escala do mapa."""
     if max_abs <= 0 or not math.isfinite(value):
-        return RGBColor(241, 245, 249)
+        return THEME.surface
     intensity = max(-1.0, min(1.0, value / max_abs))
     if intensity < 0:
         weight = abs(intensity)
-        return RGBColor(255, int(255 * (1 - 0.65 * weight)), int(255 * (1 - 0.65 * weight)))
+        return RGBColor(
+            int(239 + (173 - 239) * weight),
+            int(231 + (70 - 231) * weight),
+            int(217 + (48 - 217) * weight),
+        )
     return RGBColor(
-        int(255 * (1 - 0.65 * intensity)),
-        int(255 * (1 - 0.55 * intensity)),
-        255,
+        int(239 + (30 - 239) * intensity),
+        int(231 + (107 - 231) * intensity),
+        int(217 + (99 - 217) * intensity),
     )
 
 
@@ -187,7 +200,7 @@ def _add_uf_heat_table(slide, x, y, w, h, items: list[tuple[str, float | None, s
         if index >= len(items):
             cell.text = ""
             cell.fill.solid()
-            cell.fill.fore_color.rgb = RGBColor(255, 255, 255)
+            cell.fill.fore_color.rgb = THEME.paper
             continue
         _, value, label = items[index]
         cell.text = label
@@ -198,7 +211,7 @@ def _add_uf_heat_table(slide, x, y, w, h, items: list[tuple[str, float | None, s
             paragraph.alignment = PP_ALIGN.CENTER
         cell.fill.solid()
         cell.fill.fore_color.rgb = (
-            _diverging_color(float(value), max_abs) if _is_num(value) else RGBColor(241, 245, 249)
+            _diverging_color(float(value), max_abs) if _is_num(value) else THEME.surface
         )
 
 
@@ -445,11 +458,20 @@ def _slide_actions(prs: Presentation, data: dict) -> None:
         ).chart
         chart.has_legend = False
         chart.value_axis.has_major_gridlines = True
-        try:
+        with contextlib.suppress(AttributeError, ValueError):
             chart.category_axis.axis_title.text_frame.text = "Fluxo (Act)"
             chart.value_axis.axis_title.text_frame.text = "Δ YoY (R$)"
-        except (AttributeError, ValueError):  # pragma: no cover - versões antigas
-            pass
+        with contextlib.suppress(AttributeError, ValueError):
+            # Tipografia e cor dos marcadores na identidade do relatório.
+            chart.font.name = "Segoe UI"
+            chart.font.size = Pt(9)
+            chart.font.color.rgb = THEME.muted
+            series = chart.plots[0].series[0]
+            series.marker.style = XL_MARKER_STYLE.CIRCLE
+            series.marker.size = 7
+            series.marker.format.fill.solid()
+            series.marker.format.fill.fore_color.rgb = THEME.good
+            series.marker.format.line.color.rgb = THEME.good
 
 
 def _slide_potential(prs: Presentation, data: dict) -> None:

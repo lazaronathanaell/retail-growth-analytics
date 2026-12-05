@@ -1,10 +1,18 @@
 /* Gráficos do relatório (d3 v7). */
 
 const QUADRANT_COLORS = {
-  accelerate: "#3ad29f",
-  recover: "#ffcf5c",
-  sustain: "#6aa6ff",
-  restructure: "#ff6a6a",
+  accelerate: "#1e6b63",
+  recover: "#b8862f",
+  sustain: "#4f6373",
+  restructure: "#ad4630",
+};
+
+/** Tints pálidos com a mesma luminosidade — evita "amarelo/pink" do alpha. */
+const QUADRANT_TINTS = {
+  accelerate: "#e9efed",
+  recover: "#f4eddd",
+  sustain: "#eaedef",
+  restructure: "#f5e8e3",
 };
 
 const QUADRANT_LABELS = {
@@ -14,9 +22,11 @@ const QUADRANT_LABELS = {
   restructure: "Reestruturar",
 };
 
-const AXIS_COLOR = "rgba(167,180,214,.92)";
-const GRID_COLOR = "rgba(255,255,255,.10)";
-const DOMAIN_COLOR = "rgba(255,255,255,.12)";
+const POSITIVE_COLOR = "#1e6b63";
+const NEGATIVE_COLOR = "#ad4630";
+const AXIS_COLOR = "#6b6154";
+const GRID_COLOR = "#e6dccb";
+const DOMAIN_COLOR = "#c9b99f";
 
 function _chartSize(svg, fallbackWidth, fallbackHeight) {
   const node = svg.node();
@@ -82,7 +92,7 @@ function renderHorizontalBarChart({ svgId, rows, valueKey, labelKey, formatValue
     .attr("width", (d) => Math.abs(x(d[valueKey]) - x(0)))
     .attr("height", y.bandwidth())
     .attr("rx", 5)
-    .attr("fill", (d) => (d[valueKey] >= 0 ? "#3ad29f" : "#ff6a6a"));
+    .attr("fill", (d) => (d[valueKey] >= 0 ? POSITIVE_COLOR : NEGATIVE_COLOR));
 }
 
 function renderBubbleScatter({
@@ -124,7 +134,7 @@ function renderBubbleScatter({
   const radius = d3.scaleSqrt().domain([0, maxSize || 1]).range([3, 26]);
 
   const groups = [...new Set(data.map((d) => String(d?.[colorKey] ?? "")))].filter(Boolean);
-  const palette = ["#6aa6ff", "#3ad29f", "#ffcf5c", "#ff6a6a", "#b084ff", "#58d5ff"];
+  const palette = ["#1e6b63", "#b8862f", "#7d5470", "#ad4630", "#4f6373", "#6b7a3a"];
   const color = d3.scaleOrdinal().domain(groups).range(palette);
 
   const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
@@ -171,7 +181,7 @@ function renderBubbleScatter({
     .attr("x2", w)
     .attr("y1", y(0))
     .attr("y2", y(0))
-    .attr("stroke", "rgba(255,255,255,.20)")
+    .attr("stroke", "rgba(33,28,22,.28)")
     .attr("stroke-dasharray", "5 4");
 
   g.append("g")
@@ -183,7 +193,7 @@ function renderBubbleScatter({
     .attr("r", (d) => radius(Math.max(0, d?.[sizeKey] ?? 0)))
     .attr("fill", (d) => color(String(d?.[colorKey] ?? "")))
     .attr("fill-opacity", 0.72)
-    .attr("stroke", "rgba(0,0,0,.35)")
+    .attr("stroke", "#f5f0e7")
     .on("mousemove", (event, d) => {
       tooltip.show(
         tooltipHtml ? tooltipHtml(d) : String(d?.["store_id"] ?? ""),
@@ -262,8 +272,8 @@ function renderQuadrantScatter({
     .attr("y", (key) => bounds[key][1])
     .attr("width", (key) => bounds[key][2] - bounds[key][0])
     .attr("height", (key) => bounds[key][3] - bounds[key][1])
-    .attr("fill", (key) => QUADRANT_COLORS[key])
-    .attr("fill-opacity", 0.05);
+    .attr("fill", (key) => QUADRANT_TINTS[key])
+    .attr("fill-opacity", 1);
 
   g.append("g")
     .selectAll("text")
@@ -323,9 +333,9 @@ function renderQuadrantScatter({
     .attr("cx", (d) => x(d[xKey]))
     .attr("cy", (d) => y(d[yKey]))
     .attr("r", (d) => radius(Math.max(0, d?.[sizeKey] ?? 0)))
-    .attr("fill", (d) => QUADRANT_COLORS[d?.[quadrantKey]] || "#6aa6ff")
+    .attr("fill", (d) => QUADRANT_COLORS[d?.[quadrantKey]] || "#4f6373")
     .attr("fill-opacity", 0.7)
-    .attr("stroke", "rgba(0,0,0,.35)")
+    .attr("stroke", "#f5f0e7")
     .on("mousemove", (event, d) => {
       tooltip.show(
         tooltipHtml ? tooltipHtml(d) : String(d?.[labelKey] ?? ""),
@@ -340,7 +350,10 @@ function renderQuadrantScatter({
     .attr("x", (d) => x(d[xKey]))
     .attr("y", (d) => y(d[yKey]) - radius(Math.max(0, d?.[sizeKey] ?? 0)) - 4)
     .attr("text-anchor", "middle")
-    .attr("fill", "rgba(234,240,255,.85)")
+    .attr("fill", "#3d352b")
+    .attr("stroke", "#f5f0e7")
+    .attr("stroke-width", 3)
+    .attr("paint-order", "stroke")
     .attr("font-size", 9)
     .attr("font-weight", 700)
     .text((d) => d[labelKey]);
@@ -402,7 +415,7 @@ function renderRankRange({ svgId, rows, maxRank, highlightKey = "rank_baseline",
     .attr("x2", (d) => x(d.rank_mc_p90))
     .attr("y1", (d) => y(d.state) + y.bandwidth() / 2)
     .attr("y2", (d) => y(d.state) + y.bandwidth() / 2)
-    .attr("stroke", "rgba(255,255,255,.22)")
+    .attr("stroke", "rgba(33,28,22,.16)")
     .attr("stroke-width", 4)
     .attr("stroke-linecap", "round");
 
@@ -413,7 +426,7 @@ function renderRankRange({ svgId, rows, maxRank, highlightKey = "rank_baseline",
     .attr("cx", (d) => x(d.rank_mc_median))
     .attr("cy", (d) => y(d.state) + y.bandwidth() / 2)
     .attr("r", 4)
-    .attr("fill", (d) => ((d[highlightKey] ?? 99) <= 10 ? "#6aa6ff" : "#8a97b8"))
+    .attr("fill", (d) => ((d[highlightKey] ?? 99) <= 10 ? "#8a5a2b" : "#b3a692"))
     .on("mousemove", (event, d) => {
       tooltip.show(
         tooltipHtml
@@ -432,7 +445,7 @@ function renderRankRange({ svgId, rows, maxRank, highlightKey = "rank_baseline",
     .attr("class", "range")
     .attr("x", (d) => x(d.rank_mc_p90) + 6)
     .attr("y", (d) => y(d.state) + y.bandwidth() / 2 + 3)
-    .attr("fill", "rgba(167,180,214,.75)")
+    .attr("fill", "#6b6154")
     .attr("font-size", 9)
     .text((d) => `${formatInt(d.rank_mc_p10)}-${formatInt(d.rank_mc_p90)}`);
 }
