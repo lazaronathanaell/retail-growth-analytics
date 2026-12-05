@@ -48,6 +48,172 @@ function createDivergingScale(values, { scheme = editorialDiverging() } = {}) {
   };
 }
 
+/**
+ * Painel de zoom no canto: mapa ampliado das UFs pequenas + legenda com valor.
+ * Substitui as linhas-guia compridas, que poluíam o mapa principal.
+ */
+function drawZoomInset({
+  svg,
+  features,
+  insetUfs,
+  color,
+  valueByUf,
+  labelLinesByUf,
+  formatValue,
+  width,
+  height,
+  title,
+  tooltip,
+}) {
+  const set = new Set(insetUfs.map(normalizeUf));
+  const subset = features.filter((f) => set.has(normalizeUf(f?.properties?.SIGLA)));
+  if (!subset.length) return;
+
+  const panelW = 258;
+  const panelH = Math.max(250, Math.min(height - 8, 402));
+  const panelX = width - panelW - 4;
+  const panelY = (height - panelH) / 2;
+
+  const g = svg.append("g").attr("class", "zoom-inset");
+
+  g.append("rect")
+    .attr("x", panelX)
+    .attr("y", panelY)
+    .attr("width", panelW)
+    .attr("height", panelH)
+    .attr("rx", 8)
+    .attr("fill", "#fffdf8")
+    .attr("stroke", "#c9b99f")
+    .attr("stroke-width", 1);
+
+  g.append("text")
+    .attr("x", panelX + 12)
+    .attr("y", panelY + 20)
+    .attr("font-size", 8.5)
+    .attr("font-weight", 700)
+    .attr("letter-spacing", "0.14em")
+    .attr("fill", "#8a5a2b")
+    .text(String(title || "Detalhe").toUpperCase());
+
+  const padX = 12;
+  const mapTop = panelY + 28;
+  const mapH = panelH * 0.56;
+
+  const insetGeo = { type: "FeatureCollection", features: subset };
+  const projection = d3
+    .geoMercator()
+    .fitExtent(
+      [
+        [panelX + padX, mapTop],
+        [panelX + panelW - padX, mapTop + mapH],
+      ],
+      insetGeo,
+    );
+  const insetPath = d3.geoPath(projection);
+
+  g.append("g")
+    .selectAll("path")
+    .data(subset)
+    .join("path")
+    .attr("d", insetPath)
+    .attr("fill", (d) => {
+      const uf = normalizeUf(d?.properties?.SIGLA);
+      const v = valueByUf?.get?.(uf);
+      return typeof v === "number" && Number.isFinite(v) ? color(v) : "#e0d5c1";
+    })
+    .attr("stroke", "#f5f0e7")
+    .attr("stroke-width", 1)
+    .on("mousemove", (event, d) => {
+      const uf = normalizeUf(d?.properties?.SIGLA);
+      const nome = d?.properties?.Estado ?? "";
+      const v = valueByUf?.get?.(uf);
+      const valueText =
+        typeof v === "number" && Number.isFinite(v)
+          ? formatValue
+            ? formatValue(v)
+            : String(v)
+          : "-";
+      tooltip?.show?.(
+        `<div style="font-weight:700">${nome ? `${nome} (${uf})` : uf}</div><div>${valueText}</div>`,
+        event.clientX,
+        event.clientY,
+      );
+    })
+    .on("mouseleave", () => tooltip?.hide?.());
+
+  g.append("g")
+    .selectAll("text")
+    .data(subset)
+    .join("text")
+    .attr("x", (d) => insetPath.centroid(d)[0])
+    .attr("y", (d) => insetPath.centroid(d)[1] + 3)
+    .attr("text-anchor", "middle")
+    .attr("font-size", 9)
+    .attr("font-weight", 700)
+    .attr("fill", "#211c16")
+    .attr("stroke", "#fffdf8")
+    .attr("stroke-width", 2.6)
+    .attr("paint-order", "stroke")
+    .style("pointer-events", "none")
+    .text((d) => normalizeUf(d?.properties?.SIGLA));
+
+  const dividerY = mapTop + mapH + 10;
+  g.append("line")
+    .attr("x1", panelX + padX)
+    .attr("x2", panelX + panelW - padX)
+    .attr("y1", dividerY)
+    .attr("y2", dividerY)
+    .attr("stroke", "#e2d7c5");
+
+  const rows = [...subset].sort((a, b) =>
+    normalizeUf(a?.properties?.SIGLA).localeCompare(normalizeUf(b?.properties?.SIGLA)),
+  );
+  const listTop = dividerY + 16;
+  const rowH = Math.min(23, (panelY + panelH - listTop - 6) / Math.max(rows.length, 1));
+
+  const list = g.append("g").attr("transform", `translate(${panelX + padX}, ${listTop})`);
+  const rowSel = list
+    .selectAll("g")
+    .data(rows)
+    .join("g")
+    .attr("transform", (_, i) => `translate(0, ${i * rowH})`);
+
+  rowSel
+    .append("rect")
+    .attr("x", 0)
+    .attr("y", 2)
+    .attr("width", 8)
+    .attr("height", 8)
+    .attr("rx", 2)
+    .attr("fill", (d) => {
+      const uf = normalizeUf(d?.properties?.SIGLA);
+      const v = valueByUf?.get?.(uf);
+      return typeof v === "number" && Number.isFinite(v) ? color(v) : "#e0d5c1";
+    });
+
+  rowSel
+    .append("text")
+    .attr("x", 15)
+    .attr("y", 10)
+    .attr("font-size", 10)
+    .attr("font-weight", 700)
+    .attr("fill", "#211c16")
+    .text((d) => normalizeUf(d?.properties?.SIGLA));
+
+  rowSel
+    .append("text")
+    .attr("x", panelW - padX * 2)
+    .attr("y", 10)
+    .attr("text-anchor", "end")
+    .attr("font-size", 10)
+    .attr("fill", "#3d352b")
+    .text((d) => {
+      const uf = normalizeUf(d?.properties?.SIGLA);
+      const lines = labelLinesByUf?.get?.(uf) || [];
+      return lines.length > 1 ? lines.slice(1).join(" · ") : "";
+    });
+}
+
 function renderUfChoropleth({
   svgId,
   title,
@@ -60,6 +226,7 @@ function renderUfChoropleth({
   calloutStackUfs, // string[] (optional): UFs to place outside in a vertical stack
   insideSmallUfs, // string[] (optional): UFs to keep inside but smaller font/padding
   labelOffsets, // { UF: [dx, dy] } (optional): ajuste fino de rótulo preso ao centroide
+  zoomInset, // { ufs, title } (optional): painel de zoom + legenda UF/valor
   formatLegend, // fn(number)->string
   formatValue, // fn(number)->string
   infoByUf, // Map<UF, {lines:string[]}> optional
@@ -84,7 +251,9 @@ function renderUfChoropleth({
   const stackList = (calloutStackUfs || []).map((s) => normalizeUf(s)).filter(Boolean);
   const stackUfs = new Set(stackList);
   const stackOrder = new Map(stackList.map((uf, i) => [uf, i]));
-  const reservedRight = stackUfs.size ? 210 : 0;
+  const insetUfs = (zoomInset?.ufs || []).map((s) => normalizeUf(s)).filter(Boolean);
+  const insetSet = new Set(insetUfs);
+  const reservedRight = insetSet.size ? 268 : stackUfs.size ? 210 : 0;
   projection.fitSize([width - reservedRight, height], geo);
 
   const values = [];
@@ -94,6 +263,7 @@ function renderUfChoropleth({
   const { color, maxAbs } = createDivergingScale(values);
 
   const features = geo.features || [];
+  const insetFeatures = features.filter((f) => insetSet.has(normalizeUf(f?.properties?.SIGLA)));
 
   g.selectAll("path.state")
     .data(features)
@@ -168,7 +338,7 @@ function renderUfChoropleth({
           locked: small,
         };
       })
-      .filter((x) => x.uf && x.lines && x.lines.length);
+      .filter((x) => x.uf && x.lines && x.lines.length && !insetSet.has(x.uf));
 
     const labelSel = labelGroup.selectAll("g.label").data(labelData, (x) => x.uf);
 
@@ -364,6 +534,38 @@ function renderUfChoropleth({
     }
 
     labelSel.exit().remove();
+  }
+
+  // Área ampliada: retângulo tracejado no mapa principal + painel de zoom.
+  if (insetFeatures.length && insetUfs.length) {
+    const zoomBounds = path.bounds({ type: "FeatureCollection", features: insetFeatures });
+    g.append("rect")
+      .attr("class", "zoom-target")
+      .attr("x", zoomBounds[0][0] - 5)
+      .attr("y", zoomBounds[0][1] - 5)
+      .attr("width", zoomBounds[1][0] - zoomBounds[0][0] + 10)
+      .attr("height", zoomBounds[1][1] - zoomBounds[0][1] + 10)
+      .attr("rx", 4)
+      .attr("fill", "none")
+      .attr("stroke", "#8a5a2b")
+      .attr("stroke-opacity", 0.55)
+      .attr("stroke-width", 1)
+      .attr("stroke-dasharray", "3 3")
+      .style("pointer-events", "none");
+
+    drawZoomInset({
+      svg,
+      features,
+      insetUfs,
+      color,
+      valueByUf,
+      labelLinesByUf,
+      formatValue,
+      width,
+      height,
+      title: zoomInset?.title || "Detalhe",
+      tooltip,
+    });
   }
 
   // Title overlay

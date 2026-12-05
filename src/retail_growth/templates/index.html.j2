@@ -133,16 +133,10 @@
     const byState = data.tables.by_state || [];
     const toMap = (key) => new Map(byState.map((row) => [row.state, row[key]]));
 
-    // Rótulos: valor só nas UFs com callout (as pequenas do Nordeste); nas demais,
-    // apenas a sigla — evita sobreposição no mapa.
-    const CALLOUT_UFS = new Set(["RN", "PB", "PE", "AL", "SE"]);
+    // Cada UF carrega o próprio valor; as pequenas do Nordeste migram para o
+    // painel de zoom, onde há espaço para o número sem linha-guia atravessando o mapa.
     const labelLines = new Map(
-      byState.map((row) => [
-        row.state,
-        CALLOUT_UFS.has(row.state)
-          ? [row.state, formatCompactBRL(row.net_sales_delta)]
-          : [row.state],
-      ]),
+      byState.map((row) => [row.state, [row.state, formatCompactBRL(row.net_sales_delta)]]),
     );
 
     renderUfChoropleth({
@@ -157,7 +151,7 @@
       labelLinesByUf: labelLines,
       showLabels: true,
       showLeaderLines: true,
-      calloutStackUfs: ["RN", "PB", "PE", "AL", "SE"],
+      zoomInset: { ufs: ["RN", "PB", "PE", "AL", "SE"], title: "Detalhe — Nordeste" },
       insideSmallUfs: ["AM", "RR", "RO", "PA", "MT", "MS", "GO", "TO", "BA", "DF", "ES"],
       labelOffsets: { DF: [16, -2], GO: [-12, 6], ES: [14, 8] },
       formatLegend: (value) => formatCompactBRL(value),
