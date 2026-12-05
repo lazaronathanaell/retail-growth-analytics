@@ -1,4 +1,5 @@
 {% extends "base.html.j2" %}
+{% from "partials/insights.html.j2" import carousel %}
 {% block title %}Produtividade — {{ meta.project }}{% endblock %}
 {% block subtitle %}Página 2/4 · Produtividade do espaço (venda/m²){% endblock %}
 
@@ -44,24 +45,28 @@
 </div>
 
 <div class="callout">
-  <div class="callout__title">Leitura rápida</div>
-  <ul class="insight-list">
-    {% for message in insights.produtividade %}
-    <li>{{ message }}</li>
-    {% endfor %}
-  </ul>
+  {{ carousel(insights.produtividade) }}
 </div>
 
 <div class="card">
-  <div class="card__title">Mapa por UF — venda/m² vs mediana das UFs</div>
-  <div class="row row--between">
-    <div class="row" data-legend-for="mapUfQ2"></div>
+  <div class="row row--between" style="margin-bottom:8px">
+    <div class="card__title" style="margin:0;border:0;padding:0">Mapa por UF — venda/m² vs mediana das UFs</div>
     <div class="row">
       <button class="btn" type="button" data-download-map data-svg-id="mapUfQ2" data-kind="png" data-filename="mapa_produtividade.png">PNG</button>
       <button class="btn" type="button" data-download-map data-svg-id="mapUfQ2" data-kind="svg" data-filename="mapa_produtividade.svg">SVG</button>
     </div>
   </div>
-  <svg id="mapUfQ2" class="chart chart--map" role="img" aria-label="Mapa do Brasil por UF com produtividade relativa"></svg>
+  <div class="map-layout">
+    <div class="map-canvas">
+      <svg id="mapUfQ2" class="chart chart--map" role="img" aria-label="Mapa do Brasil por UF com produtividade relativa"></svg>
+    </div>
+    <aside class="map-panel" id="mapPanelQ2" aria-label="Ranking por UF e filtro de região">
+      <div class="map-tabs" role="group" aria-label="Filtrar por região"></div>
+      <div class="map-panel__hint">Venda/m² vs mediana · ordenado por valor</div>
+      <div class="map-summary"></div>
+      <div class="map-list"></div>
+    </aside>
+  </div>
 </div>
 
 <div class="card">
@@ -178,7 +183,8 @@
       ]),
     );
 
-    renderUfChoropleth({
+    let panel = null;
+    const map = renderUfChoropleth({
       svgId: "mapUfQ2",
       valueByUf: new Map(byState.map((row) => [row.state, row.sales_per_m2_vs_national])),
       labelByUf: new Map(
@@ -195,9 +201,28 @@
       labelOffsets: { DF: [16, -2], GO: [-12, 6], ES: [14, 8] },
       formatLegend: (value) => formatSignedPct(value),
       formatValue: (value) => formatSignedPct(value),
+      regionByUf: new Map(byState.map((row) => [row.state, row.region])),
+      onSelectRegion: (region) => panel?.select(region),
+    });
+
+    panel = initMapPanel({
+      rootId: "mapPanelQ2",
+      controller: map,
+      states: byState,
+      regions: data.tables.by_region || [],
+      totals: {
+        stores: data.meta.stores,
+        net_sales_current: kpis.net_sales_current,
+        net_sales_yoy: kpis.net_sales_yoy,
+        sales_per_m2_current: kpis.sales_per_m2_current,
+      },
+      valueKey: "sales_per_m2_vs_national",
+      formatValue: formatSignedPct,
+      hint: "Venda/m² vs mediana · ordenado por valor",
     });
 
     wireMapDownloads();
+    document.querySelectorAll("[data-insights]").forEach((element) => initInsightCarousel(element));
   })();
 </script>
 {% endblock %}

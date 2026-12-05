@@ -49,8 +49,9 @@ function createDivergingScale(values, { scheme = editorialDiverging() } = {}) {
 }
 
 /**
- * Painel de zoom no canto: mapa ampliado das UFs pequenas + legenda com valor.
- * Substitui as linhas-guia compridas, que poluíam o mapa principal.
+ * Loupe do Nordeste: mapa ampliado das UFs pequenas, só com as siglas.
+ * Os valores vivem no painel lateral (tabela ordenada por cor), então aqui
+ * basta identificar o estado — sem linhas-guia atravessando o mapa.
  */
 function drawZoomInset({
   svg,
@@ -58,19 +59,18 @@ function drawZoomInset({
   insetUfs,
   color,
   valueByUf,
-  labelLinesByUf,
   formatValue,
   width,
   height,
   title,
   tooltip,
 }) {
-  const set = new Set(insetUfs.map(normalizeUf));
-  const subset = features.filter((f) => set.has(normalizeUf(f?.properties?.SIGLA)));
-  if (!subset.length) return;
+  const wanted = new Set(insetUfs.map(normalizeUf));
+  const subset = features.filter((f) => wanted.has(normalizeUf(f?.properties?.SIGLA)));
+  if (!subset.length) return null;
 
-  const panelW = 258;
-  const panelH = Math.max(250, Math.min(height - 8, 402));
+  const panelW = 196;
+  const panelH = Math.min(Math.max(188, height * 0.46), 252);
   const panelX = width - panelW - 4;
   const panelY = (height - panelH) / 2;
 
@@ -88,27 +88,23 @@ function drawZoomInset({
 
   g.append("text")
     .attr("x", panelX + 12)
-    .attr("y", panelY + 20)
+    .attr("y", panelY + 18)
     .attr("font-size", 8.5)
     .attr("font-weight", 700)
     .attr("letter-spacing", "0.14em")
     .attr("fill", "#8a5a2b")
     .text(String(title || "Detalhe").toUpperCase());
 
-  const padX = 12;
-  const mapTop = panelY + 28;
-  const mapH = panelH * 0.56;
-
+  const mapTop = panelY + 26;
+  const mapHeight = panelH - 36;
   const insetGeo = { type: "FeatureCollection", features: subset };
-  const projection = d3
-    .geoMercator()
-    .fitExtent(
-      [
-        [panelX + padX, mapTop],
-        [panelX + panelW - padX, mapTop + mapH],
-      ],
-      insetGeo,
-    );
+  const projection = d3.geoMercator().fitExtent(
+    [
+      [panelX + 10, mapTop],
+      [panelX + panelW - 10, mapTop + mapHeight],
+    ],
+    insetGeo,
+  );
   const insetPath = d3.geoPath(projection);
 
   g.append("g")
@@ -157,61 +153,7 @@ function drawZoomInset({
     .style("pointer-events", "none")
     .text((d) => normalizeUf(d?.properties?.SIGLA));
 
-  const dividerY = mapTop + mapH + 10;
-  g.append("line")
-    .attr("x1", panelX + padX)
-    .attr("x2", panelX + panelW - padX)
-    .attr("y1", dividerY)
-    .attr("y2", dividerY)
-    .attr("stroke", "#e2d7c5");
-
-  const rows = [...subset].sort((a, b) =>
-    normalizeUf(a?.properties?.SIGLA).localeCompare(normalizeUf(b?.properties?.SIGLA)),
-  );
-  const listTop = dividerY + 16;
-  const rowH = Math.min(23, (panelY + panelH - listTop - 6) / Math.max(rows.length, 1));
-
-  const list = g.append("g").attr("transform", `translate(${panelX + padX}, ${listTop})`);
-  const rowSel = list
-    .selectAll("g")
-    .data(rows)
-    .join("g")
-    .attr("transform", (_, i) => `translate(0, ${i * rowH})`);
-
-  rowSel
-    .append("rect")
-    .attr("x", 0)
-    .attr("y", 2)
-    .attr("width", 8)
-    .attr("height", 8)
-    .attr("rx", 2)
-    .attr("fill", (d) => {
-      const uf = normalizeUf(d?.properties?.SIGLA);
-      const v = valueByUf?.get?.(uf);
-      return typeof v === "number" && Number.isFinite(v) ? color(v) : "#e0d5c1";
-    });
-
-  rowSel
-    .append("text")
-    .attr("x", 15)
-    .attr("y", 10)
-    .attr("font-size", 10)
-    .attr("font-weight", 700)
-    .attr("fill", "#211c16")
-    .text((d) => normalizeUf(d?.properties?.SIGLA));
-
-  rowSel
-    .append("text")
-    .attr("x", panelW - padX * 2)
-    .attr("y", 10)
-    .attr("text-anchor", "end")
-    .attr("font-size", 10)
-    .attr("fill", "#3d352b")
-    .text((d) => {
-      const uf = normalizeUf(d?.properties?.SIGLA);
-      const lines = labelLinesByUf?.get?.(uf) || [];
-      return lines.length > 1 ? lines.slice(1).join(" · ") : "";
-    });
+  return g;
 }
 
 function renderUfChoropleth({
@@ -227,6 +169,8 @@ function renderUfChoropleth({
   insideSmallUfs, // string[] (optional): UFs to keep inside but smaller font/padding
   labelOffsets, // { UF: [dx, dy] } (optional): ajuste fino de rótulo preso ao centroide
   zoomInset, // { ufs, title } (optional): painel de zoom + legenda UF/valor
+  regionByUf, // Map<UF, região> (optional): habilita destaque por região
+  onSelectRegion, // fn(region) (optional): clique numa UF
   formatLegend, // fn(number)->string
   formatValue, // fn(number)->string
   infoByUf, // Map<UF, {lines:string[]}> optional
@@ -265,7 +209,15 @@ function renderUfChoropleth({
   const features = geo.features || [];
   const insetFeatures = features.filter((f) => insetSet.has(normalizeUf(f?.properties?.SIGLA)));
 
-  g.selectAll("path.state")
+  let labelGroup = null;
+  let leaderGroup = null;
+  let insetGroup = null;
+  let siglaGroup = null;
+  let zoomTarget = null;
+  let activeRegion = null;
+
+  const statePaths = g
+    .selectAll("path.state")
     .data(features)
     .join("path")
     .attr("class", "state")
@@ -278,6 +230,12 @@ function renderUfChoropleth({
     })
     .attr("stroke", "#c6b69c")
     .attr("stroke-width", 0.9)
+    .style("cursor", onSelectRegion ? "pointer" : "default")
+    .on("click", (_, d) => {
+      const uf = normalizeUf(d?.properties?.SIGLA);
+      const region = regionByUf?.get?.(uf);
+      if (region && onSelectRegion) onSelectRegion(region);
+    })
     .on("mousemove", (event, d) => {
       const uf = normalizeUf(d?.properties?.SIGLA);
       const nome = d?.properties?.Estado ?? "";
@@ -300,8 +258,8 @@ function renderUfChoropleth({
   if (shouldShowLabels) {
     const shouldShowLeaderLines = showLeaderLines !== false;
     const smallInside = new Set((insideSmallUfs || []).map((s) => normalizeUf(s)).filter(Boolean));
-    const labelGroup = g.append("g").attr("class", "labels");
-    const lineGroup = shouldShowLeaderLines ? g.append("g").attr("class", "leader-lines") : null;
+    labelGroup = g.append("g").attr("class", "labels");
+    leaderGroup = shouldShowLeaderLines ? g.append("g").attr("class", "leader-lines") : null;
 
     // Arrow marker
     if (shouldShowLeaderLines) {
@@ -512,8 +470,8 @@ function renderUfChoropleth({
         return `translate(${n.x},${n.y})`;
       });
 
-      if (shouldShowLeaderLines && lineGroup) {
-        const lines = lineGroup.selectAll("path.leader").data(nodes, (d) => d.uf);
+      if (shouldShowLeaderLines && leaderGroup) {
+        const lines = leaderGroup.selectAll("path.leader").data(nodes, (d) => d.uf);
         lines
           .join("path")
           .attr("class", "leader")
@@ -536,10 +494,31 @@ function renderUfChoropleth({
     labelSel.exit().remove();
   }
 
+  // Siglas das UFs ampliadas: aparecem só quando a região está em foco.
+  // A lupa desaparece nesse modo, então o mapa precisa identificar os estados.
+  if (insetFeatures.length) {
+    siglaGroup = g.append("g").attr("class", "inset-siglas").style("display", "none");
+    siglaGroup
+      .selectAll("text")
+      .data(insetFeatures)
+      .join("text")
+      .attr("x", (d) => path.centroid(d)[0])
+      .attr("y", (d) => path.centroid(d)[1] + 3)
+      .attr("text-anchor", "middle")
+      .attr("font-size", 8)
+      .attr("font-weight", 700)
+      .attr("fill", "#211c16")
+      .attr("stroke", "#fffdf8")
+      .attr("stroke-width", 2.4)
+      .attr("paint-order", "stroke")
+      .style("pointer-events", "none")
+      .text((d) => normalizeUf(d?.properties?.SIGLA));
+  }
+
   // Área ampliada: retângulo tracejado no mapa principal + painel de zoom.
   if (insetFeatures.length && insetUfs.length) {
     const zoomBounds = path.bounds({ type: "FeatureCollection", features: insetFeatures });
-    g.append("rect")
+    zoomTarget = g.append("rect")
       .attr("class", "zoom-target")
       .attr("x", zoomBounds[0][0] - 5)
       .attr("y", zoomBounds[0][1] - 5)
@@ -553,7 +532,7 @@ function renderUfChoropleth({
       .attr("stroke-dasharray", "3 3")
       .style("pointer-events", "none");
 
-    drawZoomInset({
+    insetGroup = drawZoomInset({
       svg,
       features,
       insetUfs,
@@ -600,6 +579,40 @@ function renderUfChoropleth({
       </div>
     `;
   }
+
+  const inRegion = (feature) =>
+    !activeRegion || regionByUf?.get?.(normalizeUf(feature?.properties?.SIGLA)) === activeRegion;
+
+  function setRegion(region) {
+    activeRegion = region || null;
+    statePaths
+      .attr("opacity", (d) => (inRegion(d) ? 1 : 0.22))
+      .attr("stroke", (d) => (activeRegion && inRegion(d) ? "#8a5a2b" : "#c6b69c"))
+      .attr("stroke-width", (d) => (activeRegion && inRegion(d) ? 1.6 : 0.9));
+    if (labelGroup) {
+      labelGroup.selectAll("g.label").attr("opacity", (d) => (inRegion(d.d) ? 1 : 0.22));
+    }
+    if (leaderGroup) leaderGroup.attr("opacity", activeRegion ? 0.25 : 1);
+    if (siglaGroup) {
+      const insetRegion = insetUfs.length ? regionByUf?.get?.(insetUfs[0]) : null;
+      siglaGroup.style(
+        "display",
+        activeRegion && activeRegion === insetRegion ? null : "none",
+      );
+    }
+    if (insetGroup) insetGroup.style("display", activeRegion ? "none" : null);
+    if (zoomTarget) zoomTarget.style("display", activeRegion ? "none" : null);
+  }
+
+  function focus(uf) {
+    statePaths.classed(
+      "is-focused",
+      (d) => !!uf && normalizeUf(d?.properties?.SIGLA) === uf,
+    );
+  }
+
+  setRegion(null);
+  return { color, maxAbs, setRegion, focus };
 }
 
 function _serializeSvg(svgNode) {

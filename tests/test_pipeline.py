@@ -103,8 +103,10 @@ def test_insights_cover_every_section(artifacts) -> None:
     assert all(messages for messages in insights.values())
     for messages in insights.values():
         for message in messages:
-            assert " nan " not in f" {message.lower()} "
-            assert "None" not in message
+            assert message.text
+            assert " nan " not in f" {message.text.lower()} "
+            assert "None" not in message.text
+            assert message.visual.get("type")
 
 
 def test_report_data_matches_tables(artifacts) -> None:

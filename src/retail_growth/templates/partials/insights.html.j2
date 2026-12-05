@@ -1,0 +1,21 @@
+{% macro carousel(items, label="Leitura rápida") %}
+<div class="insights" data-insights tabindex="0" role="group" aria-label="{{ label }}">
+  <div class="insights__head">
+    <span class="callout__title" style="margin:0">{{ label }}</span>
+    <span class="insights__nav">
+      <span class="insights__counter" aria-live="polite"></span>
+      <button class="btn btn--icon" type="button" data-prev aria-label="Ponto anterior">‹</button>
+      <button class="btn btn--icon" type="button" data-next aria-label="Próximo ponto">›</button>
+    </span>
+  </div>
+  <div class="insights__viewport">
+    {% for item in items %}
+    <article class="insight-slide{% if loop.first %} is-active{% endif %}">
+      <div class="insight-slide__visual" data-visual='{{ item.visual | tojson }}'></div>
+      <p class="insight-slide__text">{{ item.text }}</p>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="insights__dots" aria-label="Pontos da leitura"></div>
+</div>
+{% endmacro %}

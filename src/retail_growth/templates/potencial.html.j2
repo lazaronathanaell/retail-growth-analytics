@@ -1,4 +1,5 @@
 {% extends "base.html.j2" %}
+{% from "partials/insights.html.j2" import carousel %}
 {% block title %}Potencial — {{ meta.project }}{% endblock %}
 {% block subtitle %}Página 4/4 · Triangulação do potencial de crescimento{% endblock %}
 
@@ -46,12 +47,7 @@
 </div>
 
 <div class="callout">
-  <div class="callout__title">Leitura rápida</div>
-  <ul class="insight-list">
-    {% for message in insights.potencial %}
-    <li>{{ message }}</li>
-    {% endfor %}
-  </ul>
+  {{ carousel(insights.potencial) }}
 </div>
 
 <div class="card">
@@ -100,17 +96,14 @@
   </div>
 </div>
 
-<div class="callout callout--muted">
-  <div class="callout__title">Confiança e limitações</div>
-  <ul class="insight-list">
-    {% for message in insights.confianca %}
-    <li>{{ message }}</li>
-    {% endfor %}
-    <li>
+<div class="callout callout--muted" id="confianca">
+  {{ carousel(insights.confianca, "Confiança e limitações") }}
+  <div class="exec-note" style="margin-top:12px">
+    <div>
       As lentes são internas. O próximo ganho de robustez é adicionar contexto externo
       (população, renda e concorrência por praça) como quarta lente — hoje fora do escopo.
-    </li>
-  </ul>
+    </div>
+  </div>
 </div>
 {% endblock %}
 
@@ -221,6 +214,8 @@
       limit: 10,
       showMoreLabel: `Ver as ${states.length} UFs`,
     });
+
+    document.querySelectorAll("[data-insights]").forEach((element) => initInsightCarousel(element));
   })();
 </script>
 {% endblock %}

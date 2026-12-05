@@ -102,6 +102,18 @@ como sinal de negócio.
 Assim o README, o Markdown e os cartões do HTML contam a mesma história — e a
 história muda automaticamente quando a base muda.
 
+### Componentes interativos
+
+| Componente | Arquivo | Papel |
+|---|---|---|
+| Carrossel de insights | `assets/insights.js` | Renderiza o mini-gráfico de cada `Insight.visual` (stat, bars, share, range, rank, tags, checks) e controla as lâminas |
+| Painel do mapa | `assets/map-panel.js` | Abas de região, consolidado e tabela UF/valor ordenada por cor; liga hover → destaque no mapa |
+| Mapa | `assets/maps.js` | Expõe um controlador (`setRegion`, `focus`, `color`) em vez de só desenhar — o painel conversa com o mapa por essa interface |
+
+O `Insight` é o único ponto onde texto e visual são definidos: o Python decide a
+frase e a especificação do gráfico; o JS só desenha. Markdown ignora o visual e usa
+`insight.text`, então as duas mídias nunca divergem.
+
 ### Formatação centralizada
 
 `reporting/format.py` é a única fonte de `R$ 1.234`, `+12,3%`, `R$ 8,7 bi` e do

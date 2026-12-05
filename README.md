@@ -12,7 +12,7 @@
 > e prova que a resposta aguenta questionamento (bootstrap, encolhimento bayesiano e
 > análise de sensibilidade de pesos).
 
-![Prévia do relatório — visão geral com KPIs e mapa por UF](docs/img/relatorio-visao-geral.png)
+![Prévia do relatório — foco na região Nordeste com consolidado e ranking por UF](docs/img/relatorio-visao-geral.png)
 
 ---
 
@@ -171,6 +171,20 @@ build/
     ├── acoes.html                 # Q3 — priorização
     └── potencial.html             # Q4 — triangulação e sensibilidade
 ```
+
+### O relatório HTML
+
+Quatro páginas estáticas que também funcionam como aplicação leve:
+
+- **Legenda viva** — a escala de cor virou uma tabela de 27 linhas (UF + valor)
+  ordenada pelo próprio valor: a coluna de cores *é* a legenda.
+- **Foco por região** — abas (ou clique numa UF) destacam a região no mapa e trocam
+  o painel para o consolidado da região + seus estados. O estado vira link:
+  `index.html#Nordeste` abre direto no foco.
+- **Leitura rápida em carrossel** — cada ponto é uma lâmina com um mini-gráfico
+  (barras, rosca, faixa de convergência, ranking) ao lado do texto.
+- **Lupa do Nordeste** — as UFs pequenas ganham um painel ampliado para não
+  depender de linhas-guia atravessando o mapa.
 
 ### Outros comandos
 

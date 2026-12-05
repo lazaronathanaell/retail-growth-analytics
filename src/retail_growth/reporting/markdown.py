@@ -100,7 +100,7 @@ def write_executive_report(
         add(f"**{title}**")
         add("")
         for message in insights.get(section, []):
-            add(f"- {message}")
+            add(f"- {message.text}")
         add("")
 
     add("## 2. KPIs da rede")
