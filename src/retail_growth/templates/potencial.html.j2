@@ -1,0 +1,226 @@
+{% extends "base.html.j2" %}
+{% block title %}Potencial — {{ meta.project }}{% endblock %}
+{% block subtitle %}Página 4/4 · Triangulação do potencial de crescimento{% endblock %}
+
+{% block content %}
+<section class="section">
+  <h1>Onde crescer? — triangulação por UF</h1>
+  <p>
+    Três lentes independentes — <span class="mono">momento</span>,
+    <span class="mono">folga de produtividade</span> e <span class="mono">risco</span> —
+    normalizadas em percentil e combinadas no <span class="mono">Growth Potential Index</span>.
+    O ranking vem com teste de sensibilidade: um índice que muda de ordem a cada peso não deveria
+    guiar investimento.
+  </p>
+</section>
+
+<div class="grid grid--4">
+  <div class="card">
+    <div class="card__title">Potencial — piso (p50)</div>
+    <div class="kpi">
+      <div class="kpi__value" id="kpiPotLow">-</div>
+      <div class="kpi__delta" id="kpiPotLowNote">-</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card__title">Potencial — alvo (p75)</div>
+    <div class="kpi">
+      <div class="kpi__value" id="kpiPotHigh">-</div>
+      <div class="kpi__delta" id="kpiPotHighNote">-</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card__title">UFs em prioridade alta</div>
+    <div class="kpi">
+      <div class="kpi__value" id="kpiPriority">-</div>
+      <div class="kpi__delta" id="kpiPriorityNote">-</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card__title">Robustez do ranking</div>
+    <div class="kpi">
+      <div class="kpi__value" id="kpiStable">-</div>
+      <div class="kpi__delta" id="kpiStableNote">-</div>
+    </div>
+  </div>
+</div>
+
+<div class="callout">
+  <div class="callout__title">Leitura rápida</div>
+  <ul class="insight-list">
+    {% for message in insights.potencial %}
+    <li>{{ message }}</li>
+    {% endfor %}
+  </ul>
+</div>
+
+<div class="card">
+  <div class="card__title">Matriz momento × folga de produtividade</div>
+  <div class="row row--between">
+    <div class="row" data-legend-for="quadrantQ4"></div>
+    <div class="muted" style="font-size:12px">tamanho da bolha = potencial em R$ (p75)</div>
+  </div>
+  <svg id="quadrantQ4" class="chart chart--map" role="img" aria-label="Matriz de priorização por UF"></svg>
+  <div class="exec-note" style="margin-top:10px">
+    <div>
+      <strong>Recuperar</strong> é a ação de curto prazo: demanda caindo, mas sobra espaço de
+      produtividade. <strong>Acelerar</strong> combina mercado puxando com espaço para ganhar.
+      <strong>Sustentar</strong> e <strong>Reestruturar</strong> pedem mix e formato, não área.
+      Os quadrantes são <strong>relativos entre as UFs</strong>: uma praça grande pode aparecer em
+      "Reestruturar" mesmo concentrando o maior potencial absoluto em R$.
+    </div>
+  </div>
+</div>
+
+<div class="grid grid--2">
+  <div class="card">
+    <div class="card__title">Potencial por região</div>
+    <div id="tblRegions"></div>
+  </div>
+  <div class="card">
+    <div class="card__title">Testes estatísticos (Kruskal-Wallis entre regiões)</div>
+    <div id="testsBlock" class="tests"></div>
+  </div>
+</div>
+
+<div class="grid grid--2">
+  <div class="card">
+    <div class="card__title">Estabilidade do rank — faixa p10-p90 das simulações</div>
+    <svg id="rankRangeQ4" class="chart chart--tall" role="img" aria-label="Faixa de rank por UF"></svg>
+    <div class="exec-note" style="margin-top:10px">
+      <div>
+        <strong>Como ler:</strong> a barra clara é a faixa onde a UF caiu em 80% das simulações
+        de pesos; o ponto é a mediana. Barra curta = posição confiável.
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card__title">Ranking completo — Growth Potential Index</div>
+    <div id="tblStates"></div>
+  </div>
+</div>
+
+<div class="callout callout--muted">
+  <div class="callout__title">Confiança e limitações</div>
+  <ul class="insight-list">
+    {% for message in insights.confianca %}
+    <li>{{ message }}</li>
+    {% endfor %}
+    <li>
+      As lentes são internas. O próximo ganho de robustez é adicionar contexto externo
+      (população, renda e concorrência por praça) como quarta lente — hoje fora do escopo.
+    </li>
+  </ul>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function init() {
+    initSlideMode();
+    wireModeToggle();
+
+    const data = getData();
+    const potential = data.potential || {};
+    const headline = potential.headline || {};
+    const states = potential.states || [];
+    const regions = potential.regions || [];
+    const sensitivity = potential.sensitivity || [];
+    const tests = potential.tests || {};
+
+    document.getElementById("kpiPotLow").textContent = formatCompactBRL(headline.potential_brl_low);
+    document.getElementById("kpiPotLowNote").textContent =
+      `${formatPct(headline.potential_pct_low)} da venda atual`;
+
+    document.getElementById("kpiPotHigh").textContent = formatCompactBRL(headline.potential_brl_high);
+    document.getElementById("kpiPotHighNote").textContent =
+      `${formatPct(headline.potential_pct_high)} da venda atual · teto teórico`;
+
+    document.getElementById("kpiPriority").textContent = formatInt(headline.priority_states);
+    document.getElementById("kpiPriorityNote").textContent = `de ${states.length} UFs`;
+
+    document.getElementById("kpiStable").textContent = formatInt(headline.stable_top_states);
+    document.getElementById("kpiStableNote").textContent =
+      `seguem no top ${headline.window} em ≥90% das simulações`;
+
+    renderQuadrantScatter({
+      svgId: "quadrantQ4",
+      rows: states,
+      tooltipHtml: (row) => `
+        <div style="font-weight:800">${escapeHtml(row.state)} <span class="muted">(${escapeHtml(row.region)})</span></div>
+        <div><span class="muted">GPI:</span> ${formatScore(row.gpi)} · <span class="muted">rank:</span> ${formatInt(row.gpi_rank)}</div>
+        <div><span class="muted">YoY:</span> ${formatSignedPct(row.net_sales_yoy)} · <span class="muted">ajustado:</span> ${formatSignedPct(row.shrunk_yoy)}</div>
+        <div><span class="muted">Potencial (p75):</span> ${formatCompactBRL(row.headroom_brl_high)}</div>
+        <div><span class="muted">Quadrante:</span> ${escapeHtml(row.quadrant_label)}</div>
+        <div><span class="muted">Triangulação:</span> ${escapeHtml(row.triangulation)}</div>
+      `,
+    });
+
+    renderTable({
+      mountId: "tblRegions",
+      columns: [
+        { label: "Região", key: "region" },
+        { label: "YoY", key: "net_sales_yoy", align: "right", format: formatSignedPct },
+        { label: "Potencial", key: "potential_brl_high", align: "right", format: formatCompactBRL },
+        { label: "GPI", key: "gpi", align: "right", format: formatScore },
+        { label: "Quadrante", key: "quadrant_label" },
+      ],
+      rows: regions,
+    });
+
+    const fmtP = (value) => (isFiniteNumber(value) ? formatNumber(value, { digits: 3 }) : "-");
+    const verdict = (value) =>
+      !isFiniteNumber(value)
+        ? "não calculado"
+        : value < 0.05
+          ? "diferença significativa"
+          : "não significativa";
+
+    document.getElementById("testsBlock").innerHTML = `
+      <div class="test-row">
+        <div class="test-row__label">Variação YoY das lojas</div>
+        <div class="test-row__value">p = ${fmtP(tests.yoy_by_region?.pvalue)}</div>
+        <div class="test-row__verdict muted">${verdict(tests.yoy_by_region?.pvalue)}</div>
+      </div>
+      <div class="test-row">
+        <div class="test-row__label">Produtividade (venda/m²)</div>
+        <div class="test-row__value">p = ${fmtP(tests.productivity_by_region?.pvalue)}</div>
+        <div class="test-row__verdict muted">${verdict(tests.productivity_by_region?.pvalue)}</div>
+      </div>
+      <div class="exec-note" style="margin-top:10px">
+        <div>
+          p ≥ 0,05 significa que as regiões <strong>não</strong> se distinguem do ruído interno das lojas.
+          É por isso que a decisão desce para UF, onde a amostra é mais comparável.
+        </div>
+      </div>
+    `;
+
+    renderRankRange({
+      svgId: "rankRangeQ4",
+      rows: sensitivity,
+      maxRank: states.length,
+      tooltipHtml: (row) => `
+        <div style="font-weight:800">${escapeHtml(row.state)}</div>
+        <div><span class="muted">Rank base:</span> ${formatInt(row.rank_baseline)}</div>
+        <div><span class="muted">Faixa MC:</span> ${formatInt(row.rank_mc_p10)}–${formatInt(row.rank_mc_p90)}</div>
+        <div><span class="muted">Top ${headline.window}:</span> ${formatPct(row.top_window_share)} das simulações</div>
+      `,
+    });
+
+    renderTable({
+      mountId: "tblStates",
+      columns: [
+        { label: "UF", key: "state" },
+        { label: "Lojas", key: "stores", align: "right", format: formatInt },
+        { label: "YoY aj.", key: "shrunk_yoy", align: "right", format: formatSignedPct },
+        { label: "Potencial", key: "headroom_brl_high", align: "right", format: formatCompactBRL },
+        { label: "GPI", key: "gpi", align: "right", format: formatScore },
+        { label: "Quadrante", key: "quadrant_label" },
+      ],
+      rows: states,
+      limit: 10,
+      showMoreLabel: `Ver as ${states.length} UFs`,
+    });
+  })();
+</script>
+{% endblock %}

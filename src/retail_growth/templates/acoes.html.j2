@@ -1,0 +1,134 @@
+{% extends "base.html.j2" %}
+{% block title %}Ações — {{ meta.project }}{% endblock %}
+{% block subtitle %}Página 3/4 · Ações recomendadas e priorização{% endblock %}
+
+{% block content %}
+<section class="section">
+  <h1>Ações recomendadas e priorização</h1>
+  <p>
+    Prioridade = <span class="mono">perda em R$ × (1 + 0,10 × ln(1 + fluxo))</span>.
+    O driver é a maior contribuição negativa na decomposição
+    <span class="mono">vendas = fluxo × conversão × ticket</span>.
+  </p>
+</section>
+
+<div class="callout">
+  <div class="callout__title">Leitura rápida</div>
+  <ul class="insight-list">
+    {% for message in insights.acoes %}
+    <li>{{ message }}</li>
+    {% endfor %}
+  </ul>
+</div>
+
+<div class="card">
+  <div class="card__title">Priorize: alto fluxo + grande queda</div>
+  <div class="row" data-legend-for="scatterQ3"></div>
+  <svg id="scatterQ3" class="chart chart--map" role="img" aria-label="Dispersão de priorização por loja"></svg>
+  <div class="exec-note" style="margin-top:10px">
+    <div>
+      Eixo X em <strong>escala log</strong>: a diferença entre 200 mil e 2 milhões de pessoas
+      importa mais do que entre 2 e 4 milhões. Bolha = tamanho da queda.
+    </div>
+  </div>
+</div>
+
+<div class="grid grid--2">
+  <div class="card">
+    <div class="card__title">Gap por driver (lojas em queda)</div>
+    <div id="tblDrivers"></div>
+  </div>
+  <div class="card">
+    <div class="card__title">Maiores quedas (Δ YoY)</div>
+    <svg id="barQ3" class="chart chart--sm" role="img" aria-label="Barras com maiores quedas YoY"></svg>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card__title">Fila de prioridades — top lojas</div>
+  <div id="tblPrio"></div>
+</div>
+
+<div class="exec-note">
+  <div>
+    <strong>Ação ≠ promessa:</strong> o playbook por driver é a hipótese inicial. O número de
+    prioridade ordena quem testar primeiro; a validação vem de piloto em campo, não do ranking.
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function init() {
+    initSlideMode();
+    wireModeToggle();
+
+    const data = getData();
+    const stores = data.tables.stores || [];
+    const priorities = data.tables.priorities || [];
+    const drivers = data.tables.drivers || [];
+
+    const bubbleRows = stores
+      .filter((row) => isFiniteNumber(row.footfall_current) && isFiniteNumber(row.net_sales_delta))
+      .map((row) => ({ ...row, __gap: Math.max(-row.net_sales_delta, 0) }));
+
+    renderBubbleScatter({
+      svgId: "scatterQ3",
+      rows: bubbleRows,
+      xKey: "footfall_current",
+      yKey: "net_sales_delta",
+      sizeKey: "__gap",
+      colorKey: "driver_label",
+      xLabel: "Fluxo atual (escala log)",
+      yLabel: "Δ YoY (R$)",
+      tooltipHtml: (row) => `
+        <div style="font-weight:800">${escapeHtml(row.store_id)} <span class="muted">(${escapeHtml(row.region)}/${escapeHtml(row.state)})</span></div>
+        <div><span class="muted">YoY:</span> ${formatCompactBRL(row.net_sales_delta)} (${formatSignedPct(row.net_sales_yoy)})</div>
+        <div><span class="muted">Fluxo:</span> ${formatInt(row.footfall_current)} · <span class="muted">driver:</span> ${escapeHtml(row.driver_label)}</div>
+        <div><span class="muted">Venda/m²:</span> ${formatCurrencyBRL(row.sales_per_m2_current)} · <span class="muted">vs UF:</span> ${formatSignedPct(row.sales_per_m2_vs_state)}</div>
+      `,
+    });
+
+    renderTable({
+      mountId: "tblDrivers",
+      columns: [
+        { label: "Driver", key: "driver_label" },
+        { label: "Lojas", key: "stores", align: "right", format: formatInt },
+        { label: "Gap", key: "sales_gap", align: "right", format: formatCompactBRL },
+        { label: "Gap/loja", key: "gap_per_store", align: "right", format: formatCompactBRL },
+      ],
+      rows: drivers,
+    });
+
+    const declines = [...stores]
+      .filter((row) => isFiniteNumber(row.net_sales_delta))
+      .sort((a, b) => a.net_sales_delta - b.net_sales_delta)
+      .slice(0, 10)
+      .map((row) => ({ label: `${row.store_id} (${row.state})`, value: row.net_sales_delta }));
+
+    renderHorizontalBarChart({
+      svgId: "barQ3",
+      rows: declines,
+      valueKey: "value",
+      labelKey: "label",
+      formatValue: (value) => `${formatNumber(value / 1_000_000, { digits: 0 })} mi`,
+    });
+
+    renderTable({
+      mountId: "tblPrio",
+      columns: [
+        { label: "Loja", key: "store_id" },
+        { label: "Região/UF", value: (row) => `${row.region}/${row.state}` },
+        { label: "Δ YoY", key: "net_sales_delta", align: "right", format: formatCompactBRL },
+        { label: "YoY", key: "net_sales_yoy", align: "right", format: formatSignedPct },
+        { label: "Fluxo", key: "footfall_current", align: "right", format: formatInt },
+        { label: "Driver", key: "driver_label" },
+        { label: "Ação recomendada", key: "recommended_action" },
+      ],
+      rows: priorities,
+      limit: 8,
+      showMoreLabel: `Ver as ${priorities.length} prioridades`,
+    });
+  })();
+</script>
+{% endblock %}

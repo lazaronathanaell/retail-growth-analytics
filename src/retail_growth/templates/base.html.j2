@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}{{ meta.project }}{% endblock %}</title>
+    <meta name="description" content="{{ meta.subtitle }}" />
+    <link rel="stylesheet" href="./assets/styles.css" />
+    <link rel="stylesheet" href="./assets/slide.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar__inner">
+        <div class="brand">
+          <div class="brand__title">{{ meta.project }}</div>
+          <div class="brand__sub">{% block subtitle %}{{ meta.subtitle }}{% endblock %}</div>
+        </div>
+        <nav class="nav" aria-label="Navegação">
+          {% for page in pages %}
+          <a href="./{{ page.filename }}"{% if page.filename == active %} aria-current="page"{% endif %}>{{ page.label }}</a>
+          {% endfor %}
+          <button id="modeToggle" class="btn" type="button">Modo slide</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="slide-frame">
+        {% block content %}{% endblock %}
+        <footer class="footer">
+          {{ meta.project }} v{{ meta.version }} · gerado em {{ meta.generated_at_label }} · config
+          <span class="mono">{{ meta.config_fingerprint }}</span> · {{ meta.stores }} lojas · {{ meta.states }} UFs
+        </footer>
+      </div>
+    </main>
+
+    <script src="./data.js"></script>
+    <script src="./assets/d3.min.js"></script>
+    <script src="./assets/utils.js"></script>
+    <script src="./assets/tables.js"></script>
+    <script src="./assets/maps.js"></script>
+    <script src="./assets/charts.js"></script>
+    <script src="./assets/slide.js"></script>
+    {% block geodata %}{% endblock %}
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

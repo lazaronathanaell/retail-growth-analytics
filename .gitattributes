@@ -1,0 +1,12 @@
+# Normaliza fim de linha para LF (repositório consumido em Linux/macOS/Windows).
+* text=auto eol=lf
+
+# Binários: não normalizar nem tentar diff textual.
+*.xlsx binary
+*.pptx binary
+*.png binary
+*.jpg binary
+*.zip binary
+
+# GeoJSON e dumps de dados: diff textual é ruidoso.
+*.ipynb linguist-documentation

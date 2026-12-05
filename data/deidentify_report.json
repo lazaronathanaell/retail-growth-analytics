@@ -1,0 +1,22 @@
+{
+  "source": "data/raw/retail_case_raw.xlsx",
+  "output": "data/retail_stores.csv",
+  "metadata": {
+    "method": "pseudonym_hash + shared_store_factor + per_field_noise",
+    "seed": 42,
+    "sigma_store": 0.02,
+    "sigma_field": 0.01,
+    "sigma_area": 0.015,
+    "rows": 330,
+    "stores": 330
+  },
+  "utility": {
+    "spearman_sales": 0.9989100826537349,
+    "spearman_productivity": 0.9987279197190978,
+    "max_abs_yoy_diff": 9.754095309233435e-10,
+    "top_overlap": 0.95,
+    "total_sales_ratio": 0.9996552977427148,
+    "rows": 330.0
+  },
+  "note": "Utility report: correlação de posto entre os datasets, diferença máxima de YoY, sobreposição do top-20 e razão do total de vendas. Valores próximos de 1 (correlação) e de 0 (diferença) indicam que as conclusões são preservadas."
+}

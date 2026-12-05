@@ -1,0 +1,34 @@
+# --- Saídas de build / artefatos gerados -----------------------------------
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# --- Dados sensíveis (o dataset original NUNCA é versionado) ---------------
+data/raw/
+!data/raw/.gitkeep
+
+# --- Ambiente / caches ------------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# --- Notebooks --------------------------------------------------------------
+.ipynb_checkpoints/
+*.nbconvert.ipynb
+
+# --- Editores / SO ----------------------------------------------------------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Material legado (não publicado) ---------------------------------------
+_legacy/

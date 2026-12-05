@@ -1,0 +1,169 @@
+{% extends "base.html.j2" %}
+{% block title %}Visão geral — {{ meta.project }}{% endblock %}
+{% block subtitle %}Página 1/4 · Oportunidades e riscos (YoY){% endblock %}
+
+{% block content %}
+<section class="section">
+  <h1>Oportunidades e riscos (YoY)</h1>
+  <p>
+    A rede está <span class="mono">estável no agregado</span> e <span class="mono">heterogênea na ponta</span>:
+    o valor está em realocar, não em esperar crescimento de mercado.
+  </p>
+</section>
+
+<div class="grid grid--4">
+  <div class="card">
+    <div class="card__title">Vendas (Act)</div>
+    <div class="kpi">
+      <div class="kpi__value" id="kpiSales">-</div>
+      <div class="kpi__delta" id="kpiSalesDelta">-</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card__title">Fluxo (Act)</div>
+    <div class="kpi">
+      <div class="kpi__value" id="kpiFootfall">-</div>
+      <div class="kpi__delta" id="kpiConv">-</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card__title">Ticket médio (Act)</div>
+    <div class="kpi">
+      <div class="kpi__value" id="kpiTicket">-</div>
+      <div class="kpi__delta" id="kpiTicketDelta">-</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card__title">Venda por m²</div>
+    <div class="kpi">
+      <div class="kpi__value" id="kpiM2">-</div>
+      <div class="kpi__delta" id="kpiM2Delta">-</div>
+    </div>
+  </div>
+</div>
+
+<div class="callout">
+  <div class="callout__title">Leitura rápida</div>
+  <ul class="insight-list">
+    {% for message in insights.rede %}
+    <li>{{ message }}</li>
+    {% endfor %}
+  </ul>
+</div>
+
+<div class="card">
+  <div class="card__title">Mapa por UF — variação YoY (R$)</div>
+  <div class="row row--between">
+    <div class="row" data-legend-for="mapUfQ1"></div>
+    <div class="row">
+      <button class="btn" type="button" data-download-map data-svg-id="mapUfQ1" data-kind="png" data-filename="mapa_yoy.png">PNG</button>
+      <button class="btn" type="button" data-download-map data-svg-id="mapUfQ1" data-kind="svg" data-filename="mapa_yoy.svg">SVG</button>
+    </div>
+  </div>
+  <svg id="mapUfQ1" class="chart chart--map" role="img" aria-label="Mapa do Brasil por UF com variação YoY"></svg>
+</div>
+
+<div class="grid grid--2">
+  <div class="card">
+    <div class="card__title">Top oportunidades (Δ YoY em R$)</div>
+    <div id="tblOpps"></div>
+  </div>
+  <div class="card">
+    <div class="card__title">Top riscos (Δ YoY em R$)</div>
+    <div id="tblRisks"></div>
+  </div>
+</div>
+
+<div class="exec-note">
+  <div>
+    <strong>Como ler:</strong> Δ YoY é a diferença absoluta de vendas contra o ano anterior.
+    Um Δ positivo grande pode ser apenas uma loja grande estável — por isso o mapa também
+    mostra a variação percentual no tooltip.
+  </div>
+</div>
+{% endblock %}
+
+{% block geodata %}<script src="./assets/br_states.js"></script>{% endblock %}
+
+{% block scripts %}
+<script>
+  (function init() {
+    initSlideMode();
+    wireModeToggle();
+
+    const data = getData();
+    const kpis = data.kpis;
+
+    document.getElementById("kpiSales").textContent = formatCompactBRL(kpis.net_sales_current);
+    document.getElementById("kpiSalesDelta").innerHTML =
+      `${formatCompactBRL(kpis.net_sales_delta)} (${formatSignedPct(kpis.net_sales_yoy)})`;
+
+    document.getElementById("kpiFootfall").textContent = formatInt(kpis.footfall_current);
+    document.getElementById("kpiConv").innerHTML =
+      `Conversão ${formatPct(kpis.conversion_current)} (${formatSignedPct(kpis.conversion_yoy)})`;
+
+    document.getElementById("kpiTicket").textContent = formatCurrencyBRL(kpis.avg_ticket_current);
+    document.getElementById("kpiTicketDelta").innerHTML =
+      `${formatCurrencyBRL(kpis.avg_ticket_previous)} → ${formatCurrencyBRL(kpis.avg_ticket_current)} (${formatSignedPct(kpis.avg_ticket_yoy)})`;
+
+    document.getElementById("kpiM2").textContent = formatCurrencyBRL(kpis.sales_per_m2_current);
+    document.getElementById("kpiM2Delta").innerHTML = `por m² · YoY ${formatSignedPct(kpis.sales_per_m2_yoy)}`;
+
+    const rankingColumns = [
+      { label: "Loja", key: "store_id" },
+      { label: "Região/UF", value: (row) => `${row.region}/${row.state}` },
+      { label: "Act", key: "net_sales_current", align: "right", format: formatCompactBRL },
+      { label: "Δ YoY", key: "net_sales_delta", align: "right", format: formatCompactBRL },
+      { label: "YoY", key: "net_sales_yoy", align: "right", format: formatSignedPct },
+    ];
+
+    renderTable({
+      mountId: "tblOpps",
+      columns: rankingColumns,
+      rows: data.tables.top_opportunities,
+      limit: 5,
+    });
+    renderTable({
+      mountId: "tblRisks",
+      columns: rankingColumns,
+      rows: data.tables.top_risks,
+      limit: 5,
+    });
+
+    const byState = data.tables.by_state || [];
+    const toMap = (key) => new Map(byState.map((row) => [row.state, row[key]]));
+
+    // Rótulos: valor só nas UFs com callout (as pequenas do Nordeste); nas demais,
+    // apenas a sigla — evita sobreposição no mapa.
+    const CALLOUT_UFS = new Set(["RN", "PB", "PE", "AL", "SE"]);
+    const labelLines = new Map(
+      byState.map((row) => [
+        row.state,
+        CALLOUT_UFS.has(row.state)
+          ? [row.state, formatCompactBRL(row.net_sales_delta)]
+          : [row.state],
+      ]),
+    );
+
+    renderUfChoropleth({
+      svgId: "mapUfQ1",
+      valueByUf: toMap("net_sales_delta"),
+      labelByUf: new Map(
+        byState.map((row) => [
+          row.state,
+          `${formatCompactBRL(row.net_sales_delta)} · ${formatSignedPct(row.net_sales_yoy)}`,
+        ]),
+      ),
+      labelLinesByUf: labelLines,
+      showLabels: true,
+      showLeaderLines: true,
+      calloutStackUfs: ["RN", "PB", "PE", "AL", "SE"],
+      insideSmallUfs: ["AM", "RR", "RO", "PA", "MT", "MS", "GO", "TO", "BA", "DF", "ES"],
+      formatLegend: (value) => formatCompactBRL(value),
+      formatValue: (value) => formatCurrencyBRL(value),
+    });
+
+    wireMapDownloads();
+  })();
+</script>
+{% endblock %}

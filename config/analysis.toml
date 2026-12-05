@@ -1,0 +1,37 @@
+# Parâmetros do pipeline analítico.
+# Todo número de negócio que altera o resultado vive aqui — não no código.
+
+[data]
+# Área mínima considerada válida (m²). Valores <= 0 são sentinelas de "área
+# desconhecida" e são excluídos dos cálculos de venda/m².
+min_area_m2 = 1.0
+
+[productivity]
+# Desvio em relação à mediana do recorte para classificar super/subperformance.
+threshold_pct = 0.20
+
+[priority]
+# Quantas lojas entram na fila de priorização.
+top_n = 20
+# Peso do fluxo na alavanca de priorização (ver docs/metodologia.md).
+traffic_weight = 0.10
+
+[potential]
+# Benchmarks de produtividade usados como alvo de convergência (quantis de venda/m²).
+benchmark_base = "p50"
+benchmark_target = "p75"
+# Pesos do Growth Potential Index (devem somar 1.0).
+weight_momentum = 0.40
+weight_headroom = 0.40
+weight_risk = 0.20
+# Análise de sensibilidade (Monte Carlo sobre os pesos).
+n_simulations = 2000
+seed = 42
+rank_window = 10
+# Encolhimento bayesiano empírico: peso n / (n + k) da estimativa local.
+shrinkage_k = 10.0
+
+[report]
+# Top N exibido nas tabelas do relatório HTML/PPTX.
+top_n = 10
+chart_top_n = 6

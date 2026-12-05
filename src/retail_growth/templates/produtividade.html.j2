@@ -1,0 +1,205 @@
+{% extends "base.html.j2" %}
+{% block title %}Produtividade — {{ meta.project }}{% endblock %}
+{% block subtitle %}Página 2/4 · Produtividade do espaço (venda/m²){% endblock %}
+
+{% block content %}
+<section class="section">
+  <h1>Produtividade do espaço</h1>
+  <p>
+    <span class="mono">venda/m² = vendas / área de vendas</span>. O benchmark é a
+    <span class="mono">mediana</span> — resistente às lojas extremas que estamos justamente tentando achar.
+    Lojas a ±20% da mediana da UF são classificadas como super ou subperforming.
+  </p>
+</section>
+
+<div class="grid grid--4">
+  <div class="card">
+    <div class="card__title">Venda/m² da rede</div>
+    <div class="kpi">
+      <div class="kpi__value" id="kpiM2">-</div>
+      <div class="kpi__delta" id="kpiM2Delta">-</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card__title">Distribuição por loja</div>
+    <div class="kpi">
+      <div class="kpi__value" id="kpiMedian">-</div>
+      <div class="kpi__delta" id="kpiDistribution">-</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card__title">Benchmarks de convergência</div>
+    <div class="kpi">
+      <div class="kpi__value kpi__value--sm" id="kpiBenchmarks">-</div>
+      <div class="kpi__delta" id="kpiBenchmarksNote">-</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card__title">Classificação (vs mediana da UF)</div>
+    <div class="kpi">
+      <div class="kpi__value kpi__value--sm" id="kpiFlags">-</div>
+      <div class="kpi__delta" id="kpiFlagsNote">-</div>
+    </div>
+  </div>
+</div>
+
+<div class="callout">
+  <div class="callout__title">Leitura rápida</div>
+  <ul class="insight-list">
+    {% for message in insights.produtividade %}
+    <li>{{ message }}</li>
+    {% endfor %}
+  </ul>
+</div>
+
+<div class="card">
+  <div class="card__title">Mapa por UF — venda/m² vs mediana das UFs</div>
+  <div class="row row--between">
+    <div class="row" data-legend-for="mapUfQ2"></div>
+    <div class="row">
+      <button class="btn" type="button" data-download-map data-svg-id="mapUfQ2" data-kind="png" data-filename="mapa_produtividade.png">PNG</button>
+      <button class="btn" type="button" data-download-map data-svg-id="mapUfQ2" data-kind="svg" data-filename="mapa_produtividade.svg">SVG</button>
+    </div>
+  </div>
+  <svg id="mapUfQ2" class="chart chart--map" role="img" aria-label="Mapa do Brasil por UF com produtividade relativa"></svg>
+</div>
+
+<div class="card">
+  <div class="card__title">UFs mais produtivas (venda/m²)</div>
+  <div id="tblUfs"></div>
+</div>
+
+<div class="grid grid--2">
+  <div class="card">
+    <div class="card__title">Lojas superperforming</div>
+    <div id="tblSuper"></div>
+  </div>
+  <div class="card">
+    <div class="card__title">Lojas subperforming</div>
+    <div id="tblSub"></div>
+  </div>
+</div>
+
+<div class="exec-note">
+  <div>
+    <strong>Por que mediana e não média:</strong> a distribuição de venda/m² é assimétrica à direita.
+    A média é puxada por poucas lojas de altíssima produtividade e faria metade da rede parecer
+    "abaixo do esperado" por definição. A mediana divide a rede ao meio, com ou sem outliers.
+  </div>
+</div>
+{% endblock %}
+
+{% block geodata %}<script src="./assets/br_states.js"></script>{% endblock %}
+
+{% block scripts %}
+<script>
+  (function init() {
+    initSlideMode();
+    wireModeToggle();
+
+    const data = getData();
+    const kpis = data.kpis;
+    const stores = data.tables.stores || [];
+    const benchmarks = data.potential.benchmarks || {};
+
+    document.getElementById("kpiM2").textContent = formatCurrencyBRL(kpis.sales_per_m2_current);
+    document.getElementById("kpiM2Delta").innerHTML = `por m² · YoY ${formatSignedPct(kpis.sales_per_m2_yoy)}`;
+
+    const productivity = stores.map((row) => row.sales_per_m2_current).filter(isFiniteNumber);
+    const medianValue = median(productivity);
+    const meanValue = productivity.length
+      ? productivity.reduce((acc, value) => acc + value, 0) / productivity.length
+      : null;
+    const deviation = standardDeviation(productivity);
+    document.getElementById("kpiMedian").textContent = formatCurrencyBRL(medianValue);
+    document.getElementById("kpiDistribution").textContent =
+      `média ${formatCurrencyBRL(meanValue)} · DP ${formatCurrencyBRL(deviation)} · n=${productivity.length}`;
+
+    document.getElementById("kpiBenchmarks").textContent =
+      `${formatNumber(benchmarks.base_value)} → ${formatNumber(benchmarks.target_value)}`;
+    document.getElementById("kpiBenchmarksNote").textContent =
+      `R$/m² · piso (p50) → alvo (p75) · ${formatInt(benchmarks.n_stores)} lojas`;
+
+    const flags = stores.reduce((acc, row) => {
+      const key = row.productivity_flag_vs_state || "na";
+      acc[key] = (acc[key] || 0) + 1;
+      return acc;
+    }, {});
+    document.getElementById("kpiFlags").textContent = `${formatInt(flags.super || 0)} super`;
+    document.getElementById("kpiFlagsNote").textContent =
+      `${formatInt(flags.sub || 0)} sub · ${formatInt(flags.neutral || 0)} neutras · limiar ±20% da UF`;
+
+    renderTable({
+      mountId: "tblUfs",
+      columns: [
+        { label: "UF", key: "state" },
+        { label: "Região", key: "region" },
+        { label: "Lojas", key: "stores", align: "right", format: formatInt },
+        { label: "Venda/m²", key: "sales_per_m2_current", align: "right", format: formatCurrencyBRL },
+        { label: "vs mediana", key: "sales_per_m2_vs_national", align: "right", format: formatSignedPct },
+        {
+          label: "Classe",
+          key: "productivity_flag_vs_national",
+          format: (value) => ({ super: "Super", sub: "Sub", neutral: "Neutro", na: "-" }[value] || "-"),
+        },
+      ],
+      rows: [...(data.tables.by_state || [])].sort(
+        (a, b) => (b.sales_per_m2_current ?? 0) - (a.sales_per_m2_current ?? 0),
+      ),
+      limit: 9,
+      showMoreLabel: `Ver as ${(data.tables.by_state || []).length} UFs`,
+    });
+
+    const storeColumns = [
+      { label: "Loja", key: "store_id" },
+      { label: "Região/UF", value: (row) => `${row.region}/${row.state}` },
+      { label: "Venda/m²", key: "sales_per_m2_current", align: "right", format: formatCurrencyBRL },
+      { label: "vs UF", key: "sales_per_m2_vs_state", align: "right", format: formatSignedPct },
+      { label: "YoY", key: "net_sales_yoy", align: "right", format: formatSignedPct },
+    ];
+    renderTable({
+      mountId: "tblSuper",
+      columns: storeColumns,
+      rows: data.tables.productivity_super,
+      limit: 6,
+    });
+    renderTable({
+      mountId: "tblSub",
+      columns: storeColumns,
+      rows: data.tables.productivity_sub,
+      limit: 6,
+    });
+
+    const byState = data.tables.by_state || [];
+    const CALLOUT_UFS = new Set(["RN", "PB", "PE", "AL", "SE"]);
+    const labelLines = new Map(
+      byState.map((row) => [
+        row.state,
+        CALLOUT_UFS.has(row.state)
+          ? [row.state, formatSignedPct(row.sales_per_m2_vs_national)]
+          : [row.state],
+      ]),
+    );
+
+    renderUfChoropleth({
+      svgId: "mapUfQ2",
+      valueByUf: new Map(byState.map((row) => [row.state, row.sales_per_m2_vs_national])),
+      labelByUf: new Map(
+        byState.map((row) => [
+          row.state,
+          `${formatCurrencyBRL(row.sales_per_m2_current)}/m² · ${formatSignedPct(row.sales_per_m2_vs_national)}`,
+        ]),
+      ),
+      labelLinesByUf: labelLines,
+      showLabels: true,
+      showLeaderLines: true,
+      calloutStackUfs: ["RN", "PB", "PE", "AL", "SE"],
+      insideSmallUfs: ["AM", "RR", "RO", "PA", "MT", "MS", "GO", "TO", "BA", "DF", "ES"],
+      formatLegend: (value) => formatSignedPct(value),
+      formatValue: (value) => formatSignedPct(value),
+    });
+
+    wireMapDownloads();
+  })();
+</script>
+{% endblock %}
