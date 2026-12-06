@@ -1,5 +1,16 @@
 /* Carrossel "leitura rápida": cada ponto vira uma lâmina com um mini-visual. */
 
+/** Ciclo normal de avanço. */
+const INSIGHTS_INTERVAL_MS = 12_000;
+/** Quanto tempo fica parado depois que o usuário interage. */
+const INSIGHTS_HOLD_MS = 45_000;
+/** Deslocamento inicial por carrossel, para dois na mesma página não trocarem juntos. */
+const INSIGHTS_STAGGER_MS = 4_000;
+
+function _prefersReducedMotion() {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+}
+
 const VISUAL_TONES = {
   positive: "#1e6b63",
   negative: "#ad4630",
@@ -281,8 +292,13 @@ function initInsightCarousel(root) {
 
   const dotsHost = root.querySelector(".insights__dots");
   const counter = root.querySelector(".insights__counter");
+  const progress = root.querySelector("[data-progress]");
   const total = slides.length;
+  const order = [...document.querySelectorAll("[data-insights]")].indexOf(root);
+  const autoplay = !_prefersReducedMotion() && total > 1;
+
   let index = 0;
+  let timer = null;
 
   slides.forEach((slide) => {
     const host = slide.querySelector("[data-visual]");
@@ -294,17 +310,26 @@ function initInsightCarousel(root) {
     }
   });
 
-  const dots = slides.map((_, position) => {
-    const dot = document.createElement("button");
-    dot.type = "button";
-    dot.className = "dot-btn";
-    dot.setAttribute("aria-label", `Ir para o ponto ${position + 1}`);
-    dot.addEventListener("click", () => show(position));
-    dotsHost?.appendChild(dot);
-    return dot;
-  });
+  // Barra fina que mostra quanto falta para o próximo avanço automático.
+  function animateProgress(ms) {
+    if (!progress) return;
+    progress.style.animation = "none";
+    void progress.offsetWidth;
+    if (ms > 0) progress.style.animation = `insights-progress ${ms}ms linear forwards`;
+  }
 
-  function show(next) {
+  function schedule(ms) {
+    clearTimeout(timer);
+    if (!autoplay) {
+      animateProgress(0);
+      return;
+    }
+    animateProgress(ms);
+    timer = setTimeout(() => show(index + 1), ms);
+  }
+
+  /** Avança para `next`; `hold` mantém a lâmina por 45s após uma interação. */
+  function show(next, { hold = false } = {}) {
     index = (next + total) % total;
     slides.forEach((slide, position) => slide.classList.toggle("is-active", position === index));
     dots.forEach((dot, position) => {
@@ -312,21 +337,52 @@ function initInsightCarousel(root) {
       dot.setAttribute("aria-current", position === index ? "true" : "false");
     });
     if (counter) counter.textContent = `${index + 1} / ${total}`;
+    schedule(hold ? INSIGHTS_HOLD_MS : INSIGHTS_INTERVAL_MS);
   }
 
-  root.querySelector("[data-prev]")?.addEventListener("click", () => show(index - 1));
-  root.querySelector("[data-next]")?.addEventListener("click", () => show(index + 1));
+  const dots = slides.map((_, position) => {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "dot-btn";
+    dot.setAttribute("aria-label", `Ir para o ponto ${position + 1}`);
+    dot.addEventListener("click", () => show(position, { hold: true }));
+    dotsHost?.appendChild(dot);
+    return dot;
+  });
+
+  root.querySelector("[data-prev]")?.addEventListener("click", () => show(index - 1, { hold: true }));
+  root.querySelector("[data-next]")?.addEventListener("click", () => show(index + 1, { hold: true }));
+
+  // Qualquer clique/toque no bloco segura a lâmina atual (sem trocar).
+  root.addEventListener("pointerdown", () => {
+    if (autoplay) schedule(INSIGHTS_HOLD_MS);
+  });
+
   root.addEventListener("keydown", (event) => {
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      show(index - 1);
+      show(index - 1, { hold: true });
     }
     if (event.key === "ArrowRight") {
       event.preventDefault();
-      show(index + 1);
+      show(index + 1, { hold: true });
+    }
+  });
+
+  // Aba em segundo plano não deve consumir lâminas.
+  document.addEventListener("visibilitychange", () => {
+    if (!autoplay) return;
+    if (document.hidden) {
+      clearTimeout(timer);
+      progress?.style.setProperty("animation-play-state", "paused");
+    } else {
+      progress?.style.removeProperty("animation-play-state");
+      schedule(INSIGHTS_INTERVAL_MS);
     }
   });
 
   show(0);
-  return { show };
+  if (autoplay) schedule(INSIGHTS_INTERVAL_MS + Math.max(0, order) * INSIGHTS_STAGGER_MS);
+
+  return { show, getIndex: () => index };
 }

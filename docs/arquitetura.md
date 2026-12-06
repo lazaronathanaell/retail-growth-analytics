@@ -106,7 +106,7 @@ história muda automaticamente quando a base muda.
 
 | Componente | Arquivo | Papel |
 |---|---|---|
-| Carrossel de insights | `assets/insights.js` | Renderiza o mini-gráfico de cada `Insight.visual` (stat, bars, share, range, rank, tags, checks) e controla as lâminas |
+| Carrossel de insights | `assets/insights.js` | Renderiza o mini-gráfico de cada `Insight.visual` (stat, bars, share, range, rank, tags, checks), controla as lâminas e o autoplay: 12 s de ciclo, 45 s de espera após interação, pausa com a aba em segundo plano e desligado sob `prefers-reduced-motion` |
 | Painel do mapa | `assets/map-panel.js` | Abas de região, consolidado e tabela UF/valor ordenada por cor; liga hover → destaque no mapa |
 | Mapa | `assets/maps.js` | Expõe um controlador (`setRegion`, `focus`, `color`) em vez de só desenhar — o painel conversa com o mapa por essa interface |
 

@@ -182,7 +182,9 @@ Quatro páginas estáticas que também funcionam como aplicação leve:
   o painel para o consolidado da região + seus estados. O estado vira link:
   `index.html#Nordeste` abre direto no foco.
 - **Leitura rápida em carrossel** — cada ponto é uma lâmina com um mini-gráfico
-  (barras, rosca, faixa de convergência, ranking) ao lado do texto.
+  (barras, rosca, faixa de convergência, ranking) ao lado do texto. Avança sozinho
+  a cada **12 s**; qualquer clique segura a lâmina por **45 s** antes de retomar.
+  A barra fina mostra o tempo restante; `prefers-reduced-motion` desliga o autoplay.
 - **Lupa do Nordeste** — as UFs pequenas ganham um painel ampliado para não
   depender de linhas-guia atravessando o mapa.
 

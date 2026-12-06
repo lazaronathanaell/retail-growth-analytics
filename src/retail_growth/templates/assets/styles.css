@@ -754,10 +754,35 @@ textarea:focus-visible {
   line-height: 1.62;
 }
 
+.insights__progress {
+  height: 2px;
+  margin-top: 10px;
+  border-radius: 1px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.insights__progress i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+}
+
+@keyframes insights-progress {
+  from {
+    width: 0;
+  }
+
+  to {
+    width: 100%;
+  }
+}
+
 .insights__dots {
   display: flex;
   gap: 6px;
-  margin-top: 12px;
+  margin-top: 9px;
 }
 
 .dot-btn {
@@ -1066,5 +1091,15 @@ textarea:focus-visible {
 
   .insight-slide + .insight-slide {
     margin-top: 10px;
+  }
+
+  .insights__progress {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .insights__progress {
+    display: none;
   }
 }
