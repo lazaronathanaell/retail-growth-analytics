@@ -41,7 +41,8 @@ notebook = ["jupyterlab>=4.0", "matplotlib>=3.8", "nbformat>=5.9"]
 retail-growth = "retail_growth.cli:main"
 
 [project.urls]
-Documentation = "https://github.com/USER/retail-growth-analytics/blob/main/docs/metodologia.md"
+Repository = "https://github.com/lazaronathanaell/retail-growth-analytics"
+Documentation = "https://github.com/lazaronathanaell/retail-growth-analytics/blob/main/docs/metodologia.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]

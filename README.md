@@ -2,7 +2,7 @@
 
 **Diagnóstico de performance e triangulação de potencial de crescimento para uma rede varejista nacional.**
 
-[![CI](https://github.com/USER/retail-growth-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/USER/retail-growth-analytics/actions/workflows/ci.yml)
+[![CI](https://github.com/lazaronathanaell/retail-growth-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/lazaronathanaell/retail-growth-analytics/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Code style](https://img.shields.io/badge/code%20style-ruff-000000)
@@ -311,11 +311,13 @@ O que já entrou e o que está na fila (com justificativa e referência) está e
 
 ## Publicando no GitHub (checklist)
 
-- [ ] Substituir `USER` nos badges e no `[project.urls]` por seu usuário do GitHub.
+- [x] Badges e `[project.urls]` apontando para `lazaronathanaell`.
+- [x] Repositório publicado em
+      <https://github.com/lazaronathanaell/retail-growth-analytics>.
+- [x] `data/raw/` no `.gitignore` (o extrato original **não** é versionado).
+- [x] `make test && make lint` executados antes do primeiro push.
 - [ ] Ativar **Settings → Pages → Source: GitHub Actions** para o workflow `pages.yml`
-      publicar a demo em `https://USER.github.io/retail-growth-analytics/`.
-- [ ] Confirmar que `data/raw/` está no `.gitignore` (o extrato original **não** é versionado).
-- [ ] Rodar `make test && make lint` antes do primeiro push.
+      publicar a demo em <https://lazaronathanaell.github.io/retail-growth-analytics/>.
 
 ---
 

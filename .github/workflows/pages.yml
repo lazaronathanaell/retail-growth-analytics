@@ -1,6 +1,6 @@
 name: Publicar demo (GitHub Pages)
 
-# Publica o relatório HTML de 4 páginas em https://USER.github.io/retail-growth-analytics/
+# Publica o relatório HTML de 4 páginas em https://lazaronathanaell.github.io/retail-growth-analytics/
 # Requisito único: Settings -> Pages -> Source = "GitHub Actions".
 
 on:
