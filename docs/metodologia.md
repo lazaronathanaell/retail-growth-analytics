@@ -231,7 +231,35 @@ Resultado atual: `p = 0,414` (YoY) e `p = 0,112` (produtividade). Ou seja: **nã
 há evidência de diferença regional agregada. Isso não invalida a análise — muda a
 conclusão: a decisão deve ser tomada por UF e por loja, não por região.
 
-### 6.4 Outliers
+### 6.4 Teste por UF com FDR
+
+Descer para as 27 UFs multiplica as comparações e, com isso, a chance de falso
+positivo. O teste de cada UF contra a rede usa a mesma lógica de bootstrap do YoY:
+o p-valor é `2 × min(P(θ* ≤ rede), P(θ* ≥ rede))`, ou seja, "o valor da rede está
+dentro da distribuição reamostrada da UF?".
+
+Em seguida, os 27 p-valores passam por **Benjamini-Hochberg** (FDR) e são comparados
+com `fdr_alpha = 5%`. UFs com menos de `min_test_stores` (5) lojas **não são testadas**:
+com 1–2 lojas o bootstrap é degenerado e produziria p = 0 artificialmente.
+
+Resultado atual: das 17 UFs testadas, **nenhuma** se separa da rede (menor p ajustado
+0,204). Conclusão: o GPI é **priorização**, não inferência — e o relatório diz isso.
+
+### 6.5 Incerteza do rank (reamostragem + pesos)
+
+A sensibilidade de pesos mede a dúvida sobre o *método*; falta medir a dúvida sobre
+os *dados*. Em cada uma de `n_bootstrap` reamostragens (400), as lojas são sorteadas
+com reposição dentro da UF e todo o índice é recalculado com um peso sorteado de
+Dirichlet. Saem duas medidas:
+
+- `top_share_boot`: fração das reamostragens em que a UF fica no top 10;
+- `top_set_overlap`: sobreposição média (Jaccard) entre o top 10 base e o de cada
+  reamostra — "o shortlist se mantém?".
+
+Resultado atual: 1 de 10 UFs é estável (≥90%) e a sobreposição média é 47%. Ou seja:
+o **grupo** é sinal, a **ordem** é ruído.
+
+### 6.6 Outliers
 
 Z-score robusto `(x - mediana) / (1,4826 × MAD)`, com `|z| > 3,5` marcando alerta.
 Outliers **permanecem** na análise (são lojas reais); o `QA` apenas avisa. Para

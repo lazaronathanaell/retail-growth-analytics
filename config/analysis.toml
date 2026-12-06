@@ -26,10 +26,16 @@ weight_headroom = 0.40
 weight_risk = 0.20
 # Análise de sensibilidade (Monte Carlo sobre os pesos).
 n_simulations = 2000
+# Reamostragem de lojas para a incerteza do rank (0 desliga).
+n_bootstrap = 400
 seed = 42
 rank_window = 10
 # Encolhimento bayesiano empírico: peso n / (n + k) da estimativa local.
 shrinkage_k = 10.0
+# Nível de controle de falsos positivos (Benjamini-Hochberg) nos testes por UF.
+fdr_alpha = 0.05
+# Abaixo disso a UF não é testada (bootstrap degenerado com 1-2 lojas).
+min_test_stores = 5
 
 [report]
 # Top N exibido nas tabelas do relatório HTML/PPTX.

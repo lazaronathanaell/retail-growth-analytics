@@ -255,6 +255,7 @@ def write_executive_report(
                 "GPI",
                 "Quadrante",
                 "Triangulação",
+                "p ajustado",
             ],
             [
                 [
@@ -267,10 +268,17 @@ def write_executive_report(
                     score(row["gpi"]),
                     str(row["quadrant_label"]),
                     str(row["triangulation"]),
+                    number(row.get("p_adjusted"), decimals=3) if pd.notna(row.get("p_adjusted")) else "—",
                 ]
                 for _, row in states.iterrows()
             ],
         )
+    )
+    add("")
+    add(
+        "> O `p ajustado` vem do teste de cada UF contra a rede (bootstrap de lojas) com "
+        "correção de FDR (Benjamini-Hochberg). UFs com menos de "
+        f"{analysis.config.potential.min_test_stores} lojas não são testadas."
     )
     add("")
 
@@ -307,7 +315,7 @@ def write_executive_report(
                 "Foco momento",
                 "Foco folga",
                 "Entropia",
-                "Rank MC (p10-p90)",
+                "Rank bootstrap (p10-p90)",
                 "No top 10",
             ],
             [
@@ -332,6 +340,7 @@ def write_executive_report(
     tests = potential.tests
     yoy_test = tests.get("yoy_by_region", {})
     productivity_test = tests.get("productivity_by_region", {})
+    tested = states.dropna(subset=["p_adjusted"])
     add(
         _table(
             ["Teste (Kruskal-Wallis entre regiões)", "Estatística H", "p-valor", "Leitura"],
@@ -351,6 +360,13 @@ def write_executive_report(
                     "benchmark regional é estável"
                     if productivity_test.get("pvalue", 1) >= 0.05
                     else "benchmark regional difere entre praças",
+                ],
+                [
+                    f"UF vs rede (FDR {analysis.config.potential.fdr_alpha:.0%})",
+                    "—",
+                    f"menor p ajustado {number(tested['p_adjusted'].min(), decimals=3)}",
+                    f"{integer(int(tested['differs_from_network'].sum()))} de "
+                    f"{integer(len(tested))} UFs testadas diferem da rede",
                 ],
             ],
         )

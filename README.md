@@ -30,7 +30,7 @@ mas metade das lojas cai. O resultado não é "crescer ou cortar custo" — é *
 | Lojas abaixo da mediana de venda/m² | **164** (49,7%) |
 | Potencial de convergência | **R$ 1,5 bi a R$ 4,3 bi** (17% a 49% da venda) — teto teórico |
 | UFs em prioridade alta | **10** (SE, TO, PB, MG, MA, PA, RS, ES, AM, BA) |
-| Robustez do ranking | **4 de 10** UFs ficam no top 10 em ≥90% das 2.000 simulações de pesos |
+| Robustez do ranking | **1 de 10** UFs ficam no top 10 em ≥90% das reamostragens; o top 10 se mantém **47%** |
 
 O achado que mais rende conversa: **as diferenças regionais não são estatisticamente
 significativas** (Kruskal-Wallis p = 0,414 para YoY e p = 0,112 para produtividade).
@@ -128,11 +128,17 @@ Cada lente vira um **percentil (0–100)** e o `Growth Potential Index` combina 
 Todo índice ponderado carrega julgamento. Em vez de esconder isso, o pipeline roda:
 
 - 4 esquemas alternativos de pesos (iguais, foco momento, foco folga, **entropia**);
-- **2.000 sorteios Dirichlet** sobre os pesos, com rank p10–p90 por UF;
-- `top_window_share`: em quantas simulações a UF fica no top 10.
+- **2.000 sorteios Dirichlet** sobre os pesos;
+- **400 reamostragens de lojas** (bootstrap) combinadas com os pesos, para medir a
+  incerteza que vem dos dados — não só da opinião.
 
-Resultado honesto: **4 das 10 primeiras** UFs são realmente estáveis (≥90% das simulações).
-As demais são sensíveis a escolha de peso e vêm marcadas como tal.
+Resultado honesto: só **1 das 10 primeiras** UFs fica no top 10 em ≥90% das
+reamostragens, e a **sobreposição média do top 10 é 47%**. A leitura correta é
+"o grupo é sinal, a ordem exata é ruído" — e o relatório diz isso explicitamente.
+
+Complemento: cada UF é testada contra a rede com correção de **FDR**
+(Benjamini-Hochberg). Nenhuma das 17 UFs com amostra suficiente se separa da rede
+(menor p ajustado 0,204) — o ranking é priorização, não inferência.
 
 ![Matriz momento × folga de produtividade e estabilidade do ranking](docs/img/relatorio-potencial.png)
 
@@ -268,6 +274,7 @@ contrariar o relatório.
 | **Encolhimento** `n/(n+k)` | Evita que UF com 1–2 lojas lidere ranking por acaso. |
 | **Percentil (não z-score)** para o índice | Robusto a escala e a distribuições assimétricas. |
 | **Sensibilidade obrigatória** | Um ranking que muda com o peso não deve guiar investimento — e o relatório diz isso explicitamente. |
+| **FDR nos testes por UF** | 27 comparações sem correção geram falso positivo; Benjamini-Hochberg controla a proporção de descobertas falsas. |
 | **Dados anonimizados com prova** | Spearman 0,999; YoY preservado a 1e-9; top-20 com 95% de sobreposição. |
 
 ---
@@ -293,10 +300,10 @@ no CI, determinismo por seed, pipeline idempotente.
 O que já entrou e o que está na fila (com justificativa e referência) está em
 [`docs/roadmap.md`](docs/roadmap.md). Resumo:
 
-- **Feito nesta rodada:** benchmark por porte (28% das lojas mudam de classe) e
-  geojson **5x menor** (5,88 MB → 1,20 MB) com normalização de orientação dos anéis.
-- **Alta prioridade:** teste por UF com correção de FDR (Benjamini-Hochberg), incerteza
-  do índice por reamostragem de lojas e fronteira de eficiência em vez de p75.
+- **Feito nesta rodada:** benchmark por porte (28% das lojas mudam de classe), geojson
+  **5x menor** (5,88 MB → 1,20 MB) com normalização de orientação dos anéis, **FDR por
+  UF** e **incerteza do rank por reamostragem**.
+- **Alta prioridade:** fronteira de eficiência em vez de p75 (quantil/SFA).
 - **Média:** geografia real (canibalização e área de influência), like-for-like e
   sazonalidade, abertura do ticket em UPT × preço.
 

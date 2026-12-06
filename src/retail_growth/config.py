@@ -45,9 +45,12 @@ class PotentialConfig:
     weight_headroom: float = 0.40
     weight_risk: float = 0.20
     n_simulations: int = 2000
+    n_bootstrap: int = 400
     seed: int = 42
     rank_window: int = 10
     shrinkage_k: float = 10.0
+    fdr_alpha: float = 0.05
+    min_test_stores: int = 5
 
     @property
     def weights(self) -> tuple[float, float, float]:
@@ -104,6 +107,12 @@ def _validate(config: AnalysisConfig) -> None:
         raise ConfigError("[data] min_area_m2 deve ser positivo.")
     if potential.n_simulations < 0:
         raise ConfigError("[potential] n_simulations não pode ser negativo.")
+    if potential.n_bootstrap < 0:
+        raise ConfigError("[potential] n_bootstrap não pode ser negativo.")
+    if not 0 < potential.fdr_alpha < 1:
+        raise ConfigError("[potential] fdr_alpha deve estar entre 0 e 1.")
+    if potential.min_test_stores < 1:
+        raise ConfigError("[potential] min_test_stores deve ser >= 1.")
     if config.priority.top_n < 1 or config.report.top_n < 1:
         raise ConfigError("top_n deve ser >= 1.")
 

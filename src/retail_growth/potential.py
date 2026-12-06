@@ -28,7 +28,9 @@ from retail_growth.aggregate import summarize, totals
 from retail_growth.config import AnalysisConfig
 from retail_growth.labels import QUADRANTS, RATING_LABELS
 from retail_growth.stats import (
+    benjamini_hochberg,
     bootstrap_ratio_ci,
+    bootstrap_ratio_test,
     entropy_weights,
     kruskal_h,
     percentile_rank,
@@ -53,6 +55,7 @@ class PotentialResult:
     tests: dict[str, dict[str, float]]
     region_ci: pd.DataFrame = field(default_factory=pd.DataFrame)
     weights_used: dict[str, float] = field(default_factory=dict)
+    top_set_overlap: float = float("nan")
 
 
 # ---------------------------------------------------------------------------
@@ -335,6 +338,144 @@ def _sensitivity(table: pd.DataFrame, config: AnalysisConfig) -> tuple[pd.DataFr
 
 
 # ---------------------------------------------------------------------------
+# Incerteza do rank (reamostragem de lojas + pesos)
+# ---------------------------------------------------------------------------
+def _percentile_rank_1d(values: np.ndarray) -> np.ndarray:
+    """Rank percentual 0-100 de um vetor, com empates na média."""
+    out = np.full(values.shape, np.nan, dtype="float64")
+    valid = np.isfinite(values)
+    sample = values[valid]
+    if sample.size == 0:
+        return out
+    if sample.size == 1:
+        out[valid] = 50.0
+        return out
+
+    order = np.argsort(sample, kind="stable")
+    ordered = sample[order]
+    ranks = np.empty(sample.size, dtype="float64")
+    position = 0
+    while position < sample.size:
+        end = position
+        while end + 1 < sample.size and ordered[end + 1] == ordered[position]:
+            end += 1
+        average_rank = (position + end) / 2.0 + 1.0
+        ranks[order[position : end + 1]] = average_rank
+        position = end + 1
+
+    out[valid] = (ranks - 1.0) / (sample.size - 1.0) * 100.0
+    return out
+
+
+def _bootstrap_ranks(
+    stores: pd.DataFrame,
+    state_names: list[str],
+    *,
+    target_value: float,
+    prior_yoy: float,
+    baseline_rank: np.ndarray,
+    config: AnalysisConfig,
+) -> tuple[pd.DataFrame, float]:
+    """Distribuição do rank quando **as lojas** mudam (bootstrap) e os pesos variam.
+
+    A sensibilidade de pesos diz "o rank muda se eu mudar de opinião"; esta diz
+    "o rank muda se outra amostra de lojas tivesse sido observada". Combinar as
+    duas é a etapa de robustez que o manual de indicadores compostos recomenda.
+
+    Retorna a tabela por UF e a **sobreposição média do top-N** entre o ranking
+    base e cada reamostra — uma medida de "o shortlist se mantém?".
+    """
+    columns = ["state", "rank_boot_median", "rank_boot_p10", "rank_boot_p90", "top_share_boot"]
+    potential = config.potential
+    n_boot = potential.n_bootstrap
+    if n_boot <= 0 or len(state_names) < 2:
+        return pd.DataFrame(columns=columns), float("nan")
+
+    rng = np.random.default_rng(potential.seed + 11)
+    weights = rng.dirichlet(np.ones(3), size=n_boot)  # (boot, 3): momento, folga, segurança
+    count = len(state_names)
+    k = potential.shrinkage_k
+
+    momentum = np.zeros((count, n_boot))
+    headroom = np.zeros((count, n_boot))
+    dispersion = np.zeros((count, n_boot))
+    concentration = np.zeros((count, n_boot))
+    decline = np.zeros((count, n_boot))
+
+    for index, state in enumerate(state_names):
+        group = stores.loc[stores["state"] == state]
+        n = len(group)
+        sales = group["net_sales_current"].to_numpy(dtype="float64")
+        previous = group["net_sales_previous"].to_numpy(dtype="float64")
+        yoy = group["net_sales_yoy"].to_numpy(dtype="float64")
+        area = group["area_m2"].where(group["area_valid"]).fillna(0.0).to_numpy(dtype="float64")
+        productivity = group["sales_per_m2_current"].to_numpy(dtype="float64")
+
+        picks = rng.integers(0, n, size=(n_boot, n))
+        sales_sum = sales[picks].sum(axis=1)
+        previous_sum = previous[picks].sum(axis=1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            yoy_boot = np.where(previous_sum > 0, sales_sum / previous_sum - 1.0, np.nan)
+        weight = n / (n + k)
+        momentum[index] = weight * yoy_boot + (1.0 - weight) * prior_yoy
+
+        gap = np.where(np.isfinite(productivity), np.maximum(0.0, target_value - productivity), 0.0)
+        gap = gap * area
+        with np.errstate(divide="ignore", invalid="ignore"):
+            headroom[index] = np.where(sales_sum > 0, gap[picks].sum(axis=1) / sales_sum, np.nan)
+
+        sampled_yoy = yoy[picks]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            dispersion[index] = np.nanquantile(sampled_yoy, 0.75, axis=1) - np.nanquantile(
+                sampled_yoy, 0.25, axis=1
+            )
+        with np.errstate(divide="ignore", invalid="ignore"):
+            shares = np.where(sales_sum[:, None] > 0, sales[picks] / sales_sum[:, None], np.nan)
+        concentration[index] = np.nansum(shares**2, axis=1)
+        declined = np.where(sampled_yoy < 0, sales[picks], 0.0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            decline[index] = np.where(sales_sum > 0, declined.sum(axis=1) / sales_sum, np.nan)
+
+    rank_matrix = np.empty((count, n_boot), dtype="float64")
+    for replicate in range(n_boot):
+        momentum_score = _percentile_rank_1d(momentum[:, replicate])
+        headroom_score = _percentile_rank_1d(headroom[:, replicate])
+        risk_score = (
+            _percentile_rank_1d(dispersion[:, replicate])
+            + _percentile_rank_1d(concentration[:, replicate])
+            + _percentile_rank_1d(decline[:, replicate])
+        ) / 3.0
+        gpi = (
+            weights[replicate, 0] * momentum_score
+            + weights[replicate, 1] * headroom_score
+            + weights[replicate, 2] * (100.0 - risk_score)
+        )
+        rank_matrix[:, replicate] = _rank_desc_1d(gpi)
+
+    window = potential.rank_window
+    baseline_top = set(np.where(baseline_rank <= window)[0].tolist())
+    overlaps = []
+    for replicate in range(n_boot):
+        simulated_top = set(np.where(rank_matrix[:, replicate] <= window)[0].tolist())
+        union = baseline_top | simulated_top
+        overlaps.append(len(baseline_top & simulated_top) / len(union) if union else 1.0)
+    top_set_overlap = float(np.mean(overlaps)) if overlaps else float("nan")
+
+    return (
+        pd.DataFrame(
+            {
+                "state": state_names,
+                "rank_boot_median": np.median(rank_matrix, axis=1),
+                "rank_boot_p10": np.quantile(rank_matrix, 0.10, axis=1),
+                "rank_boot_p90": np.quantile(rank_matrix, 0.90, axis=1),
+                "top_share_boot": (rank_matrix <= window).mean(axis=1),
+            }
+        ),
+        top_set_overlap,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Região
 # ---------------------------------------------------------------------------
 def _weighted_average(values: pd.Series, weights: pd.Series) -> float:
@@ -436,20 +577,65 @@ def build_potential(stores: pd.DataFrame, config: AnalysisConfig) -> PotentialRe
     median_yoy = stores.groupby("state")["net_sales_yoy"].median().rename("median_store_yoy").reset_index()
     state_base = state_base.merge(median_yoy, on="state", how="left")
 
-    # Intervalo de confiança por UF: reamostragem de lojas.
+    # Intervalo de confiança e teste por UF: reamostragem de lojas.
     intervals = []
     for state, group in stores.groupby("state"):
+        current = group["net_sales_current"].to_numpy()
+        previous = group["net_sales_previous"].to_numpy()
         ci = bootstrap_ratio_ci(
-            group["net_sales_current"].to_numpy(),
-            group["net_sales_previous"].to_numpy(),
+            current,
+            previous,
             n_boot=1000,
             seed=config.potential.seed,
         )
-        intervals.append({"state": state, "yoy_ci_low": ci["low"], "yoy_ci_high": ci["high"]})
+        p_value = (
+            bootstrap_ratio_test(
+                current,
+                previous,
+                null_value=prior_yoy,
+                n_boot=1000,
+                seed=config.potential.seed + 3,
+            )
+            if len(group) >= config.potential.min_test_stores
+            else float("nan")
+        )
+        intervals.append(
+            {
+                "state": state,
+                "yoy_ci_low": ci["low"],
+                "yoy_ci_high": ci["high"],
+                "p_value": p_value,
+            }
+        )
     state_base = state_base.merge(pd.DataFrame(intervals), on="state", how="left")
+    state_base["p_adjusted"] = benjamini_hochberg(state_base["p_value"])
+    state_base["differs_from_network"] = state_base["p_adjusted"] < config.potential.fdr_alpha
 
     states = _add_scores(state_base, config, prior_yoy=prior_yoy)
     sensitivity, weights_used = _sensitivity(states, config)
+
+    # Separa a sensibilidade de pesos da incerteza de amostragem, e combina as duas.
+    sensitivity = sensitivity.rename(
+        columns={
+            "rank_mc_median": "rank_weights_median",
+            "rank_mc_p10": "rank_weights_p10",
+            "rank_mc_p90": "rank_weights_p90",
+            "top_window_share": "top_share_weights",
+        }
+    )
+    bootstrap, top_set_overlap = _bootstrap_ranks(
+        stores,
+        states["state"].tolist(),
+        target_value=target_value,
+        prior_yoy=prior_yoy,
+        baseline_rank=states["gpi_rank"].to_numpy(dtype="float64"),
+        config=config,
+    )
+    sensitivity = sensitivity.merge(bootstrap, on="state", how="left")
+    sensitivity["rank_mc_median"] = sensitivity["rank_boot_median"]
+    sensitivity["rank_mc_p10"] = sensitivity["rank_boot_p10"]
+    sensitivity["rank_mc_p90"] = sensitivity["rank_boot_p90"]
+    sensitivity["top_window_share"] = sensitivity["top_share_boot"]
     states = states.merge(sensitivity, on="state", how="left")
 
     regions = _region_table(stores, states, config)
@@ -486,4 +672,5 @@ def build_potential(stores: pd.DataFrame, config: AnalysisConfig) -> PotentialRe
         tests=tests,
         region_ci=pd.DataFrame(region_rows),
         weights_used={row["scheme"]: row for row in weights_used.to_dict(orient="records")},
+        top_set_overlap=top_set_overlap,
     )

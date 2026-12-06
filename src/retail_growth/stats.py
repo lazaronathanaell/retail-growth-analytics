@@ -83,6 +83,70 @@ def bootstrap_ratio_ci(
     return {"point": point, "low": float(low), "high": float(high)}
 
 
+def bootstrap_ratio_test(
+    current: np.ndarray,
+    previous: np.ndarray,
+    *,
+    null_value: float,
+    n_boot: int = 1000,
+    seed: int = 42,
+) -> float:
+    """p-valor por inversão do intervalo de bootstrap para o YoY agregado.
+
+    A distribuição reamostrada fica centrada no valor observado; o p-valor é
+    ``2 × min(P(θ* ≤ H0), P(θ* ≥ H0))``. É a leitura "o H0 está dentro da
+    distribuição?" — prática e interpretável, não um teste exato.
+
+    Com uma loja só, a distribuição é degenerada e o p-valor fica extremo; por
+    isso o relatório corrige por FDR e trata UF pequena com encolhimento.
+    """
+    cur = np.asarray(current, dtype="float64")
+    prev = np.asarray(previous, dtype="float64")
+    if cur.size == 0 or cur.size != prev.size or not np.isfinite(null_value):
+        return float("nan")
+
+    rng = np.random.default_rng(seed)
+    picks = rng.integers(0, cur.size, size=(n_boot, cur.size))
+    denominator = prev[picks].sum(axis=1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratios = np.where(denominator > 0, cur[picks].sum(axis=1) / denominator - 1.0, np.nan)
+    ratios = ratios[np.isfinite(ratios)]
+    if ratios.size == 0:
+        return float("nan")
+
+    below = float(np.mean(ratios <= null_value))
+    above = float(np.mean(ratios >= null_value))
+    return float(np.clip(2.0 * min(below, above), 0.0, 1.0))
+
+
+def benjamini_hochberg(p_values: pd.Series) -> pd.Series:
+    """Ajuste de Benjamini-Hochberg (FDR), preservando ``NaN``.
+
+    Controla a proporção de falsos positivos quando se testa muitas UFs ao mesmo
+    tempo. Os valores ajustados são monotônicos na ordem dos p-valores.
+    """
+    values = pd.to_numeric(p_values, errors="coerce").astype("float64")
+    numeric = values.to_numpy()
+    finite = np.isfinite(numeric)
+    if not finite.any():
+        return values
+
+    index = np.where(finite)[0]
+    order = index[np.argsort(numeric[index], kind="stable")]
+    count = order.size
+    adjusted = np.empty(count, dtype="float64")
+    running = 1.0
+    for position in range(count - 1, -1, -1):
+        rank = position + 1
+        candidate = numeric[order[position]] * count / rank
+        running = min(running, candidate)
+        adjusted[position] = min(1.0, running)
+
+    out = values.copy()
+    out.iloc[order] = adjusted
+    return out
+
+
 def shrink_toward(
     estimate: pd.Series,
     sample_size: pd.Series,

@@ -99,6 +99,41 @@ def test_statistical_tests_have_valid_pvalues(potential) -> None:
         assert 0.0 <= pvalue <= 1.0
 
 
+def test_fdr_columns_are_consistent(potential) -> None:
+    states = potential.by_state
+    assert {"p_value", "p_adjusted", "differs_from_network"} <= set(states.columns)
+    tested = states.dropna(subset=["p_adjusted"])
+    assert (tested["p_adjusted"] >= tested["p_value"] - 1e-9).all()
+    assert tested["p_adjusted"].between(0, 1).all()
+    expected = tested["p_adjusted"] < 0.05
+    assert (tested["differs_from_network"] == expected).all()
+
+
+def test_small_states_are_not_tested(potential) -> None:
+    # O fixture tem menos de 5 lojas por UF: nenhuma deve ser testada.
+    states = potential.by_state
+    assert states["p_adjusted"].isna().all()
+    assert not states["differs_from_network"].any()
+
+
+def test_bootstrap_rank_interval_is_ordered(potential) -> None:
+    states = potential.by_state
+    assert (states["rank_boot_p10"] <= states["rank_boot_median"] + 1e-9).all()
+    assert (states["rank_boot_median"] <= states["rank_boot_p90"] + 1e-9).all()
+    count = len(states)
+    assert states["rank_boot_p10"].min() >= 1
+    assert states["rank_boot_p90"].max() <= count
+
+
+def test_bootstrap_top_share_is_a_probability(potential) -> None:
+    share = potential.by_state["top_share_boot"].dropna()
+    assert share.between(0, 1).all()
+
+
+def test_top_set_overlap_is_a_fraction(potential) -> None:
+    assert 0.0 <= potential.top_set_overlap <= 1.0
+
+
 def test_potential_is_reproducible(analysis, config) -> None:
     """Mesma entrada + mesma seed -> mesmo ranking (sem aleatoriedade solta)."""
 

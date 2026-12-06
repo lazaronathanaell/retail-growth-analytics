@@ -292,7 +292,8 @@ def _potential_insights(analysis: Analysis) -> list[Insight]:
     sensitivity = potential.sensitivity
     top_window = sensitivity.nsmallest(window, "rank_baseline")
     stable = int((top_window["top_window_share"] >= 0.9).sum())
-    spread = float(top_window["rank_spread"].median()) if not top_window.empty else float("nan")
+    overlap = float(potential.top_set_overlap)
+    n_boot = analysis.config.potential.n_bootstrap
 
     divergent = states.loc[states["triangulation"].str.startswith("Divergente")]
     divergent_names = divergent["state"].tolist()
@@ -310,10 +311,10 @@ def _potential_insights(analysis: Analysis) -> list[Insight]:
             _rank([(str(row["state"]), float(row["gpi"])) for _, row in top.iterrows()]),
         ),
         Insight(
-            f"Robustez: {stable} das {window} primeiras UFs permanecem no top {window} em pelo menos "
-            f"90% das {analysis.config.potential.n_simulations} simulações de pesos "
-            f"(amplitude mediana de {spread:.0f} posições entre esquemas alternativos).",
-            _share(stable / window, label=f"do top {window} é estável", tone="positive"),
+            f"Robustez: só {stable} das {window} primeiras UFs ficam no top {window} em ≥90% das "
+            f"{n_boot} reamostragens de lojas (com pesos também variando). A sobreposição média do "
+            f"top {window} é {pct(overlap, signed=False)}: o grupo é sinal, a ordem exata é ruído.",
+            _share(overlap, label=f"de sobreposição média do top {window}", tone="neutral"),
         ),
     ]
     if divergent_names:
@@ -343,6 +344,14 @@ def _confidence_insights(analysis: Analysis) -> list[Insight]:
 
     quality = analysis.quality
     summary = quality.summary()
+
+    states = analysis.potential.by_state
+    tested_states = states.dropna(subset=["p_adjusted"])
+    significant_states = int(tested_states["differs_from_network"].sum())
+    min_p_adjusted = float(tested_states["p_adjusted"].min()) if len(tested_states) else float("nan")
+    alpha = analysis.config.potential.fdr_alpha
+    min_stores = analysis.config.potential.min_test_stores
+
     return [
         Insight(
             "Kruskal-Wallis entre regiões — variação YoY das lojas: "
@@ -358,10 +367,22 @@ def _confidence_insights(analysis: Analysis) -> list[Insight]:
             },
         ),
         Insight(
-            "Conclusão metodológica: as diferenças regionais agregadas não se distinguem do ruído "
-            "entre lojas. Por isso o ranking usa encolhimento bayesiano e a decisão desce para a UF, "
-            "onde a amostra é mais comparável.",
-            {"type": "tags", "items": ["bootstrap", "encolhimento n/(n+k)", "UF como unidade"]},
+            f"Teste por UF com correção de FDR ({alpha:.0%}): {len(tested_states)} UFs têm amostra "
+            f"suficiente (≥{min_stores} lojas) e {significant_states} se separam da rede "
+            f"(menor p ajustado {number(min_p_adjusted, decimals=3)}). O ranking é priorização, "
+            "não inferência.",
+            _stat(
+                significant_states,
+                fmt="int",
+                label=f"UFs diferentes da rede (FDR {alpha:.0%})",
+                tone="neutral",
+            ),
+        ),
+        Insight(
+            "Conclusão metodológica: nem região nem UF se distinguem do ruído entre lojas. Por isso o "
+            "ranking usa encolhimento bayesiano, a incerteza é medida por reamostragem e a decisão "
+            "desce para a loja.",
+            {"type": "tags", "items": ["bootstrap", "encolhimento n/(n+k)", "FDR", "decisão na loja"]},
         ),
         Insight(
             f"Qualidade da base: {summary['errors']} erro(s) e "

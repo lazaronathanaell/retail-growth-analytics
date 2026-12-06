@@ -162,6 +162,7 @@ def _potential_payload(analysis: Analysis) -> dict[str, Any]:
     window = potential_headline_window(analysis)
     top_window = sensitivity.nsmallest(window, "rank_baseline")
     stable = int((top_window["top_window_share"] >= 0.9).sum())
+    tested = states.dropna(subset=["p_adjusted"])
 
     headline = {
         "potential_brl_low": total_low,
@@ -171,6 +172,12 @@ def _potential_payload(analysis: Analysis) -> dict[str, Any]:
         "priority_states": priority_count,
         "window": window,
         "stable_top_states": stable,
+        "top_set_overlap": float(potential.top_set_overlap),
+        "tested_states": int(len(tested)),
+        "significant_states": int(tested["differs_from_network"].sum()),
+        "min_p_adjusted": float(tested["p_adjusted"].min()) if len(tested) else float("nan"),
+        "fdr_alpha": float(analysis.config.potential.fdr_alpha),
+        "min_test_stores": int(analysis.config.potential.min_test_stores),
         "top_states": frame_to_records(top_states),
     }
 

@@ -81,12 +81,12 @@
 
 <div class="grid grid--2">
   <div class="card">
-    <div class="card__title">Estabilidade do rank — faixa p10-p90 das simulações</div>
+    <div class="card__title">Estabilidade do rank — faixa p10-p90 (reamostragem de lojas + pesos)</div>
     <svg id="rankRangeQ4" class="chart chart--tall" role="img" aria-label="Faixa de rank por UF"></svg>
     <div class="exec-note" style="margin-top:10px">
       <div>
-        <strong>Como ler:</strong> a barra clara é a faixa onde a UF caiu em 80% das simulações
-        de pesos; o ponto é a mediana. Barra curta = posição confiável.
+        <strong>Como ler:</strong> a barra clara é a faixa onde a UF caiu em 80% das reamostragens
+        de lojas com pesos variando; o ponto é a mediana. Barra curta = posição confiável.
       </div>
     </div>
   </div>
@@ -134,7 +134,7 @@
 
     document.getElementById("kpiStable").textContent = formatInt(headline.stable_top_states);
     document.getElementById("kpiStableNote").textContent =
-      `seguem no top ${headline.window} em ≥90% das simulações`;
+      `de ${headline.window} · top ${headline.window} se mantém ${formatPct(headline.top_set_overlap)} sob reamostragem`;
 
     renderQuadrantScatter({
       svgId: "quadrantQ4",
@@ -171,19 +171,25 @@
 
     document.getElementById("testsBlock").innerHTML = `
       <div class="test-row">
-        <div class="test-row__label">Variação YoY das lojas</div>
+        <div class="test-row__label">Variação YoY das lojas (região)</div>
         <div class="test-row__value">p = ${fmtP(tests.yoy_by_region?.pvalue)}</div>
         <div class="test-row__verdict muted">${verdict(tests.yoy_by_region?.pvalue)}</div>
       </div>
       <div class="test-row">
-        <div class="test-row__label">Produtividade (venda/m²)</div>
+        <div class="test-row__label">Produtividade (região)</div>
         <div class="test-row__value">p = ${fmtP(tests.productivity_by_region?.pvalue)}</div>
         <div class="test-row__verdict muted">${verdict(tests.productivity_by_region?.pvalue)}</div>
+      </div>
+      <div class="test-row">
+        <div class="test-row__label">UF vs rede (FDR ${formatPct(headline.fdr_alpha ?? 0.05, { digits: 0 })})</div>
+        <div class="test-row__value">${formatInt(headline.significant_states)} / ${formatInt(headline.tested_states)}</div>
+        <div class="test-row__verdict muted">menor p ajustado ${fmtP(headline.min_p_adjusted)}</div>
       </div>
       <div class="exec-note" style="margin-top:10px">
         <div>
           p ≥ 0,05 significa que as regiões <strong>não</strong> se distinguem do ruído interno das lojas.
-          É por isso que a decisão desce para UF, onde a amostra é mais comparável.
+          Com FDR, nenhuma UF se separa da rede: o ranking é <strong>priorização</strong>, não inferência.
+          UFs com menos de ${formatInt(headline.min_test_stores ?? 5)} lojas não são testadas (aparecem como "—").
         </div>
       </div>
     `;
@@ -195,8 +201,9 @@
       tooltipHtml: (row) => `
         <div style="font-weight:800">${escapeHtml(row.state)}</div>
         <div><span class="muted">Rank base:</span> ${formatInt(row.rank_baseline)}</div>
-        <div><span class="muted">Faixa MC:</span> ${formatInt(row.rank_mc_p10)}–${formatInt(row.rank_mc_p90)}</div>
-        <div><span class="muted">Top ${headline.window}:</span> ${formatPct(row.top_window_share)} das simulações</div>
+        <div><span class="muted">Faixa (bootstrap):</span> ${formatInt(row.rank_mc_p10)}–${formatInt(row.rank_mc_p90)}</div>
+        <div><span class="muted">Top ${headline.window}:</span> ${formatPct(row.top_window_share)} das reamostragens</div>
+        <div><span class="muted">p ajustado:</span> ${isFiniteNumber(row.p_adjusted) ? formatNumber(row.p_adjusted, { digits: 3 }) : "não testada"}</div>
       `,
     });
 
@@ -209,6 +216,12 @@
         { label: "Potencial", key: "headroom_brl_high", align: "right", format: formatCompactBRL },
         { label: "GPI", key: "gpi", align: "right", format: formatScore },
         { label: "Quadrante", key: "quadrant_label" },
+        {
+          label: "p aj.",
+          key: "p_adjusted",
+          align: "right",
+          format: (value) => (isFiniteNumber(value) ? formatNumber(value, { digits: 3 }) : "—"),
+        },
       ],
       rows: states,
       limit: 10,

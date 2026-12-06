@@ -7,7 +7,9 @@ import pandas as pd
 import pytest
 
 from retail_growth.stats import (
+    benjamini_hochberg,
     bootstrap_ratio_ci,
+    bootstrap_ratio_test,
     entropy_weights,
     kruskal_h,
     percentile_rank,
@@ -93,3 +95,45 @@ def test_kruskal_returns_valid_pvalue() -> None:
 def test_kruskal_needs_two_groups() -> None:
     result = kruskal_h({"a": pd.Series([1.0, 2.0])})
     assert np.isnan(result["pvalue"])
+
+
+def test_benjamini_hochberg_matches_hand_example() -> None:
+    raw = pd.Series([0.001, 0.008, 0.039, 0.041, 0.042])
+    adjusted = benjamini_hochberg(raw)
+    expected = [0.005, 0.020, 0.042, 0.042, 0.042]
+    assert adjusted.tolist() == pytest.approx(expected)
+
+
+def test_benjamini_hochberg_is_monotone_and_bounded() -> None:
+    raw = pd.Series([0.9, 0.01, 0.5, 0.03])
+    adjusted = benjamini_hochberg(raw)
+    assert (adjusted >= raw).all()
+    assert (adjusted <= 1.0).all()
+    order = raw.sort_values().index
+    assert adjusted.loc[order].is_monotonic_increasing
+
+
+def test_benjamini_hochberg_preserves_nan() -> None:
+    raw = pd.Series([0.01, np.nan, 0.04])
+    adjusted = benjamini_hochberg(raw)
+    assert np.isnan(adjusted.iloc[1])
+    assert np.isfinite(adjusted.iloc[0])
+    assert np.isfinite(adjusted.iloc[2])
+
+
+def test_bootstrap_test_detects_clear_difference() -> None:
+    previous = np.array([100.0] * 12)
+    current = previous * 1.10
+    p_value = bootstrap_ratio_test(current, previous, null_value=0.0, n_boot=500, seed=1)
+    assert p_value < 0.01
+
+
+def test_bootstrap_test_is_high_when_observed_equals_null() -> None:
+    previous = np.array([100.0, 120.0, 90.0, 110.0, 105.0, 95.0, 100.0, 130.0])
+    p_value = bootstrap_ratio_test(previous, previous, null_value=0.0, n_boot=500, seed=1)
+    assert p_value > 0.99
+
+
+def test_bootstrap_test_handles_empty_input() -> None:
+    p_value = bootstrap_ratio_test(np.array([]), np.array([]), null_value=0.0)
+    assert np.isnan(p_value)

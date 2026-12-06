@@ -52,33 +52,35 @@ somada 0,2103 sr (Brasil ≈ 0,21). Mapa visualmente idêntico.
 
 Referências: [GeoJSON optimization](https://github.com/curiositech/windags-skills/blob/main/skills/geospatial-data-pipeline/references/geojson-optimization.md).
 
+### 3. Teste por UF com correção de FDR
+
+Cada UF é testada contra a rede com p-valor de bootstrap; os 27 p-valores passam por
+Benjamini-Hochberg. UFs com menos de 5 lojas não são testadas (bootstrap degenerado).
+
+**Resultado:** 17 UFs testadas, **nenhuma** se separa da rede depois da correção
+(menor p ajustado 0,204). O relatório passa a dizer explicitamente que o GPI é
+priorização, não inferência.
+
+Referência: [Broad Institute — Multiple testing and FDR](https://www.broadinstitute.org/files/shared/mia/MIASeminarApril212016Rivas_MultipleTestingandFDR.pdf).
+
+### 4. Incerteza do rank por reamostragem
+
+Em 400 reamostragens de lojas, todo o índice é recalculado com pesos sorteados de
+Dirichlet. Saem `top_share_boot` (fração no top 10) e `top_set_overlap` (Jaccard médio
+do shortlist).
+
+**Resultado:** 1 de 10 UFs é estável (≥90%) e a sobreposição média do top 10 é **47%**.
+A conclusão operacional mudou: o grupo é sinal, a ordem é ruído.
+
+Referência: [JRC — COIN, Step 8: Quality control & robustness](https://knowledge4policy.ec.europa.eu/sites/default/files/COIN_2023_Step%208.%20Quality%20control%20%26%20Robustness.pdf).
+
 ---
 
 ## Backlog priorizado
 
 ### Alta prioridade
 
-#### A. Testes por UF com correção de múltiplas comparações
-
-Hoje o Kruskal-Wallis roda em 5 regiões (2 testes). Se descemos para 27 UFs — "esta UF
-difere da rede?" — o risco de falso positivo explode. A correção de Benjamini-Hochberg
-(FDR) resolve isso e é o padrão em análise de múltiplas hipóteses.
-
-- **O que muda:** coluna `p_ajustado` e flag `difere_da_rede` na tabela de UFs.
-- **Esforço:** baixo (statsmodels ou implementação direta; já temos bootstrap por UF).
-- **Referência:** [Broad Institute — Multiple testing and FDR](https://www.broadinstitute.org/files/shared/mia/MIASeminarApril212016Rivas_MultipleTestingandFDR.pdf).
-
-#### B. Incerteza do índice, não só dos pesos
-
-A sensibilidade atual varia **pesos**. Falta variar **dados** (reamostragem de lojas)
-para responder "o rank de SE muda se outra amostra de lojas tivesse sido observada?".
-O manual de indicadores compostos trata isso como etapa obrigatória de robustez.
-
-- **O que muda:** faixa p10–p90 do rank combinando bootstrap de lojas + Monte Carlo de pesos.
-- **Esforço:** médio (recalcular o GPI por reamostra; 27 UFs × 500–1.000 réplicas).
-- **Referência:** [JRC — COIN, Step 8: Quality control & robustness](https://knowledge4policy.ec.europa.eu/sites/default/files/COIN_2023_Step%208.%20Quality%20control%20%26%20Robustness.pdf).
-
-#### C. Fronteira de eficiência em vez de p75
+#### A. Fronteira de eficiência em vez de p75
 
 O "alvo de convergência" hoje é o p75 da venda/m². Métodos de fronteira estimam o
 máximo atingível **condicionado ao porte** (quantil regression / SFA) e separam

@@ -168,11 +168,27 @@ Para cada UF, medimos:
 - **faixa p10–p90** (barra do gráfico `potencial.html`);
 - **`top_window_share`**: em que fração das simulações a UF fica no top 10.
 
-### 5.3 Como ler o resultado
+### 5.3 Reamostragem de lojas
 
-No dataset atual, **4 das 10 primeiras UFs** ficam no top 10 em ≥90% das simulações.
-Isso é desconfortavelmente honesto — e é o ponto: as outras 6 dependem da escolha de
-peso e não devem ser tratadas como prioridade inquestionável.
+Peso é uma fonte de incerteza; **os dados são outra**. Em cada uma das 400
+reamostragens, as lojas são sorteadas com reposição dentro da UF e todo o índice é
+recalculado (YoY, encolhimento, folga, risco, percentis, GPI) com um peso sorteado
+de Dirichlet. O rank resultante responde: *"outra amostra de lojas teria produzido o
+mesmo shortlist?"*
+
+Duas leituras saem daí:
+
+- **`top_share_boot`** por UF — em que fração das reamostragens ela fica no top 10;
+- **`top_set_overlap`** — sobreposição média (Jaccard) entre o top 10 base e o top 10
+  de cada reamostra. É a medida de "o shortlist se mantém?", que importa mais do que
+  a ordem exata.
+
+### 5.4 Como ler o resultado
+
+No dataset atual, só **1 das 10 primeiras UFs** fica no top 10 em ≥90% das
+reamostragens, e a **sobreposição média do top 10 é 47%**. Isso é desconfortavelmente
+honesto — e é o ponto: o grupo de UFs é sinal, a ordem exata dentro dele é ruído.
+A conclusão operacional é usar o GPI como **tela de priorização**, não como veredito.
 
 **Regra prática de decisão:**
 
