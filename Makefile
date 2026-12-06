@@ -37,12 +37,12 @@ test:
 	$(BIN)/python -m pytest
 
 lint:
-	$(BIN)/python -m ruff check src tests
-	$(BIN)/python -m ruff format --check src tests
+	$(BIN)/python -m ruff check src tests scripts
+	$(BIN)/python -m ruff format --check src tests scripts
 
 format:
-	$(BIN)/python -m ruff format src tests
-	$(BIN)/python -m ruff check --fix src tests
+	$(BIN)/python -m ruff format src tests scripts
+	$(BIN)/python -m ruff check --fix src tests scripts
 
 clean:
 	$(BIN)/python -c "import shutil; [shutil.rmtree(p, ignore_errors=True) for p in ('build', '.pytest_cache', '.ruff_cache', 'htmlcov', '.coverage')]"

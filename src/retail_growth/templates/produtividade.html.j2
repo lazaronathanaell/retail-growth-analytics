@@ -70,6 +70,19 @@
 </div>
 
 <div class="card">
+  <div class="card__title">Benchmark por porte — a UF mistura formatos?</div>
+  <div id="tblPeerBands"></div>
+  <div class="exec-note" style="margin-top:12px">
+    <div>
+      O grupo comparável é <strong>região × faixa de área</strong> (com fallback para a faixa
+      nacional quando o grupo tem menos de 8 lojas). A coluna "vs rede" mostra o efeito de porte:
+      se as faixas menores rendem mais por m², comparar todo mundo contra a mesma mediana
+      beneficia lojas grandes e pune pequenas.
+    </div>
+  </div>
+</div>
+
+<div class="card">
   <div class="card__title">UFs mais produtivas (venda/m²)</div>
   <div id="tblUfs"></div>
 </div>
@@ -160,6 +173,7 @@
       { label: "Região/UF", value: (row) => `${row.region}/${row.state}` },
       { label: "Venda/m²", key: "sales_per_m2_current", align: "right", format: formatCurrencyBRL },
       { label: "vs UF", key: "sales_per_m2_vs_state", align: "right", format: formatSignedPct },
+      { label: "vs grupo", key: "sales_per_m2_vs_peer", align: "right", format: formatSignedPct },
       { label: "YoY", key: "net_sales_yoy", align: "right", format: formatSignedPct },
     ];
     renderTable({
@@ -173,6 +187,21 @@
       columns: storeColumns,
       rows: data.tables.productivity_sub,
       limit: 6,
+    });
+
+    renderTable({
+      mountId: "tblPeerBands",
+      columns: [
+        { label: "Faixa de área", key: "size_band" },
+        { label: "Lojas", key: "stores", align: "right", format: formatInt },
+        { label: "Mediana", key: "median_m2", align: "right", format: formatCurrencyBRL },
+        {
+          label: "P25–P75",
+          value: (row) => `${formatCurrencyBRL(row.p25_m2)} – ${formatCurrencyBRL(row.p75_m2)}`,
+        },
+        { label: "vs rede", key: "vs_national", align: "right", format: formatSignedPct },
+      ],
+      rows: data.tables.peer_bands || [],
     });
 
     const byState = data.tables.by_state || [];

@@ -84,11 +84,17 @@ As três contribuições **somam exatamente** a variação de vendas (resíduo <
 O *driver* da queda é a maior contribuição negativa — não a maior variação percentual, que
 distorce lojas com bases diferentes.
 
-### 2. Benchmark por mediana, não por média
+### 2. Benchmark por mediana, não por média — e por porte
 
 A distribuição de venda/m² é assimétrica à direita. A média é puxada por poucas lojas
 excepcionais e faria metade da rede parecer "abaixo do esperado" por construção.
 Usar **mediana** da UF (e p75 como alvo) mantém o benchmark interpretável.
+
+Mas a UF mistura formatos: comparar uma loja de 900 m² com uma de 3.000 m² pune pelo
+tamanho. Cada loja também é comparada ao **grupo comparável** (região × faixa de área,
+com fallback para a faixa nacional). O efeito é grande: a mediana da faixa até 1.200 m²
+é **+56%** acima da rede e a acima de 2.500 m² é **−36%**. Com esse benchmark,
+**92 de 330 lojas (28%)** mudam de classe.
 
 ### 3. Estatística onde ela muda a decisão
 
@@ -257,6 +263,7 @@ contrariar o relatório.
 |---|---|
 | Decomposição em **log** | Aditiva e exata: contribuições somam 100% da variação, sem resíduo de aproximação. |
 | **Mediana** como benchmark | Distribuição assimétrica; média de venda/m² é inflada por outliers. |
+| **Grupo comparável por porte** | Região × faixa de área (fallback nacional/regional). A UF mistura lojas de 900 m² e 3.000 m²; 28% das lojas mudam de classe com o benchmark correto. |
 | **Bootstrap de lojas** | A unidade de incerteza é a loja, não a métrica. Determinístico por seed. |
 | **Encolhimento** `n/(n+k)` | Evita que UF com 1–2 lojas lidere ranking por acaso. |
 | **Percentil (não z-score)** para o índice | Robusto a escala e a distribuições assimétricas. |
@@ -278,6 +285,20 @@ no CI, determinismo por seed, pipeline idempotente.
   p75 pode chegar lá sem mudar formato, mix ou praça.
 - Sazonalidade não é modelada: a base é um recorte Act vs LY, não uma série temporal.
 - O `Kruskal-Wallis` compara regiões agregadas; a decisão fina é por UF.
+
+---
+
+## Próximos passos
+
+O que já entrou e o que está na fila (com justificativa e referência) está em
+[`docs/roadmap.md`](docs/roadmap.md). Resumo:
+
+- **Feito nesta rodada:** benchmark por porte (28% das lojas mudam de classe) e
+  geojson **5x menor** (5,88 MB → 1,20 MB) com normalização de orientação dos anéis.
+- **Alta prioridade:** teste por UF com correção de FDR (Benjamini-Hochberg), incerteza
+  do índice por reamostragem de lojas e fronteira de eficiência em vez de p75.
+- **Média:** geografia real (canibalização e área de influência), like-for-like e
+  sazonalidade, abertura do ticket em UPT × preço.
 
 ---
 

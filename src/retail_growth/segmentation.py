@@ -130,9 +130,70 @@ def add_level_benchmarks(frame: pd.DataFrame, threshold_pct: float) -> pd.DataFr
     return out
 
 
+#: Faixas de área usadas para formar grupos comparáveis (m²).
+SIZE_BAND_EDGES: tuple[float, ...] = (0.0, 1200.0, 1800.0, 2500.0, float("inf"))
+SIZE_BAND_LABELS: tuple[str, ...] = (
+    "Até 1.200 m²",
+    "1.200–1.800 m²",
+    "1.800–2.500 m²",
+    "Acima de 2.500 m²",
+)
+SIZE_BAND_MISSING = "Sem área"
+
+
+def add_peer_benchmark(
+    frame: pd.DataFrame,
+    threshold_pct: float,
+    *,
+    min_peers: int = 8,
+) -> pd.DataFrame:
+    """Compara cada loja com **lojas parecidas**, não com a UF inteira.
+
+    Uma loja de 900 m² e uma de 3.000 m² têm produtividade estruturalmente
+    diferente; usar só a mediana da UF mistura formatos e pune/absolve lojas por
+    causa do tamanho. O grupo comparável é ``região × faixa de área``; quando o
+    grupo tem menos de ``min_peers`` lojas, cai para a faixa nacional e, por fim,
+    para a região — sempre com a mediana do próprio grupo.
+    """
+    out = frame.copy()
+    band = pd.cut(
+        out["area_m2"].where(out["area_valid"]),
+        bins=list(SIZE_BAND_EDGES),
+        labels=list(SIZE_BAND_LABELS),
+        right=False,
+    )
+    out["size_band"] = band.astype("object").fillna(SIZE_BAND_MISSING)
+
+    regional = out.groupby(["region", "size_band"], dropna=False)["sales_per_m2_current"]
+    regional_median = regional.transform("median")
+    regional_count = regional.transform("count")
+
+    band_median = out.groupby("size_band", dropna=False)["sales_per_m2_current"].transform("median")
+    band_count = out.groupby("size_band", dropna=False)["sales_per_m2_current"].transform("count")
+
+    region_median = out.groupby("region", dropna=False)["sales_per_m2_current"].transform("median")
+
+    use_regional = regional_count >= min_peers
+    use_band = ~use_regional & (band_count >= min_peers)
+
+    out["benchmark_peer"] = regional_median.where(use_regional)
+    out.loc[use_band, "benchmark_peer"] = band_median[use_band]
+    out["benchmark_peer"] = out["benchmark_peer"].fillna(region_median)
+
+    out["peer_scope"] = np.select(
+        [use_regional, use_band], ["Região + faixa", "Faixa (nacional)"], default="Região"
+    )
+    out.loc[~out["area_valid"], "peer_scope"] = SIZE_BAND_MISSING
+
+    out["sales_per_m2_vs_peer"] = relative_gap(out["sales_per_m2_current"], out["benchmark_peer"])
+    out["productivity_flag_vs_peer"] = flag_from_gap(out["sales_per_m2_vs_peer"], threshold_pct)
+    return out
+
+
 def build_store_table(frame: pd.DataFrame, config: AnalysisConfig) -> pd.DataFrame:
     """Aplica toda a segmentação de loja na ordem correta."""
     out = add_productivity_flags(frame, config.productivity.threshold_pct)
+    out = add_peer_benchmark(out, config.productivity.threshold_pct)
     out = add_primary_driver(out)
     out = add_priority_score(out, config.priority.traffic_weight)
     return out

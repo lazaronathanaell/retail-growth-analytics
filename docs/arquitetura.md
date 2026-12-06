@@ -138,9 +138,14 @@ que vermelho↔verde, e a mesma paleta é replicada em CSS, d3 (`charts.js`,
 
 ### Templates
 
-Jinja2 com `base.html.j2` + 4 páginas. Os assets (d3, geojson, CSS, JS) são copiados
-do pacote para `build/report/assets/`. O site **não usa CDN**: abre offline, o que
-importa quando alguém clica no link do portfólio sem rede.
+Jinja2 com `base.html.j2` + 4 páginas e um partial de carrossel. Os assets (d3, geojson,
+CSS, JS) são copiados do pacote para `build/report/assets/`. O site **não usa CDN**: abre
+offline, o que importa quando alguém clica no link do portfólio sem rede.
+
+O geojson dos estados passa por `scripts/optimize_geodata.py` antes de entrar no pacote:
+precisão de 4 casas, Douglas-Peucker e normalização de orientação dos anéis (exterior
+horário, como o d3-geo espera). Resultado: **5,88 MB → 1,20 MB**, sem diferença visual.
+Sem a normalização, o d3 interpreta estados como complemento do globo e a projeção quebra.
 
 ## Testes
 

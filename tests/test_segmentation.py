@@ -12,6 +12,7 @@ from retail_growth.segmentation import (
     FLAG_SUB,
     FLAG_SUPER,
     add_level_benchmarks,
+    add_peer_benchmark,
     add_primary_driver,
     add_priority_score,
     add_productivity_flags,
@@ -124,3 +125,42 @@ def test_level_benchmark_compares_against_network_median(stores: pd.DataFrame) -
     assert result["sales_per_m2_vs_national"].iloc[0] == pytest.approx(
         by_state["sales_per_m2_current"].iloc[0] / median - 1
     )
+
+
+def _peer_frame(rows: list[tuple[str, float, float, str]]) -> pd.DataFrame:
+    """(store_id, área, venda/m², região) -> base mínima para o benchmark por porte."""
+    return pd.DataFrame(
+        {
+            "store_id": [row[0] for row in rows],
+            "state": ["SP"] * len(rows),
+            "region": [row[3] for row in rows],
+            "area_m2": [row[1] for row in rows],
+            "area_valid": [True] * len(rows),
+            "sales_per_m2_current": [row[2] for row in rows],
+        }
+    )
+
+
+def test_peer_benchmark_uses_region_and_band_when_group_is_large() -> None:
+    rows = [(f"L{index}", 1500.0, 100.0 + index * 10, "Sudeste") for index in range(10)]
+    result = add_peer_benchmark(_peer_frame(rows), threshold_pct=0.20)
+    median = pd.Series([row[2] for row in rows]).median()
+    assert (result["peer_scope"] == "Região + faixa").all()
+    assert result["benchmark_peer"].iloc[0] == pytest.approx(median)
+
+
+def test_peer_benchmark_falls_back_to_national_band() -> None:
+    # 3 lojas em cada região: grupo regional pequeno, mas a faixa nacional tem 9.
+    rows = [(f"A{index}", 1500.0, 100.0 + index, "Sudeste") for index in range(3)]
+    rows += [(f"B{index}", 1500.0, 200.0 + index, "Nordeste") for index in range(6)]
+    result = add_peer_benchmark(_peer_frame(rows), threshold_pct=0.20)
+    median = pd.Series([row[2] for row in rows]).median()
+    assert (result["peer_scope"] == "Faixa (nacional)").all()
+    assert result["benchmark_peer"].iloc[0] == pytest.approx(median)
+
+
+def test_peer_benchmark_skips_stores_without_area(stores: pd.DataFrame) -> None:
+    row = stores.set_index("store_id").loc["SP-003"]
+    assert row["peer_scope"] == "Sem área"
+    assert row["productivity_flag_vs_peer"] == "na"
+    assert pd.isna(row["sales_per_m2_vs_peer"])

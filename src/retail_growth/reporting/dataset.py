@@ -15,6 +15,7 @@ from retail_growth import __version__
 from retail_growth.io import frame_to_records
 from retail_growth.pipeline import Analysis
 from retail_growth.schema import COLUMNS
+from retail_growth.segmentation import SIZE_BAND_LABELS
 
 #: Colunas da base de lojas enviadas ao relatório (payload enxuto).
 STORE_COLUMNS: tuple[str, ...] = (
@@ -22,6 +23,7 @@ STORE_COLUMNS: tuple[str, ...] = (
     "state",
     "region",
     "area_m2",
+    "size_band",
     "net_sales_current",
     "net_sales_previous",
     "net_sales_delta",
@@ -34,7 +36,10 @@ STORE_COLUMNS: tuple[str, ...] = (
     "avg_ticket_yoy",
     "sales_per_m2_current",
     "sales_per_m2_vs_state",
+    "sales_per_m2_vs_peer",
     "productivity_flag_vs_state",
+    "productivity_flag_vs_peer",
+    "peer_scope",
     "primary_driver",
     "driver_label",
     "recommended_action",
@@ -100,6 +105,26 @@ def _kpis(analysis: Analysis) -> dict[str, float]:
         "sales_per_m2_yoy",
     )
     return {key: float(analysis.totals[key]) for key in keys}
+
+
+def _peer_bands(stores: pd.DataFrame, national_median: float) -> pd.DataFrame:
+    """Efeito do porte: produtividade mediana por faixa de área."""
+    valid = stores.loc[stores["area_valid"]]
+    if valid.empty:
+        return pd.DataFrame(columns=["size_band", "stores", "median_m2", "p25_m2", "p75_m2", "vs_national"])
+    bands = (
+        valid.groupby("size_band", observed=True)
+        .agg(
+            stores=("store_id", "count"),
+            median_m2=("sales_per_m2_current", "median"),
+            p25_m2=("sales_per_m2_current", lambda values: float(values.quantile(0.25))),
+            p75_m2=("sales_per_m2_current", lambda values: float(values.quantile(0.75))),
+        )
+        .reindex(list(SIZE_BAND_LABELS))
+        .reset_index()
+    )
+    bands["vs_national"] = bands["median_m2"] / national_median - 1.0 if national_median else float("nan")
+    return bands
 
 
 def _potential_payload(analysis: Analysis) -> dict[str, Any]:
@@ -203,6 +228,7 @@ def build_report_data(
             "state",
             "sales_per_m2_current",
             "sales_per_m2_vs_state",
+            "sales_per_m2_vs_peer",
             "net_sales_yoy",
         ),
     )
@@ -216,6 +242,7 @@ def build_report_data(
             "state",
             "sales_per_m2_current",
             "sales_per_m2_vs_state",
+            "sales_per_m2_vs_peer",
             "net_sales_yoy",
         ),
     )
@@ -224,6 +251,9 @@ def build_report_data(
         states_frame.sort_values("priority_score", ascending=False).head(config.priority.top_n),
         PRIORITY_COLUMNS,
     )
+
+    national_median = float(analysis.potential.benchmarks.get("population_value") or float("nan"))
+    peer_bands = _peer_bands(states_frame, national_median)
 
     generated = generated_at or datetime.now()
     dataset_label = source_label or analysis.loaded.source.as_posix()
@@ -263,6 +293,7 @@ def build_report_data(
             "drivers": frame_to_records(analysis.drivers),
             "by_state": frame_to_records(analysis.by_state),
             "by_region": frame_to_records(analysis.by_region),
+            "peer_bands": frame_to_records(peer_bands),
         },
         "potential": _potential_payload(analysis),
         "data_dictionary": [

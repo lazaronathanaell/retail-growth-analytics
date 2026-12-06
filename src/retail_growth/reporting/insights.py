@@ -178,6 +178,11 @@ def _productivity_insights(analysis: Analysis) -> list[Insight]:
     best = by_state.iloc[0]
     worst = by_state.iloc[-1]
 
+    stores = analysis.stores
+    comparable = stores.loc[stores["area_valid"]]
+    changed = int((comparable["productivity_flag_vs_state"] != comparable["productivity_flag_vs_peer"]).sum())
+    changed_share = changed / len(comparable) if len(comparable) else float("nan")
+
     return [
         Insight(
             f"Produtividade mediana da rede: {brl(median)}/m²; o p75 (alvo de convergência) é "
@@ -189,6 +194,12 @@ def _productivity_insights(analysis: Analysis) -> list[Insight]:
             f"{integer(below.sum())} lojas ({pct(below.mean(), signed=False)}) vendem abaixo da mediana por m². "
             "É esse grupo que define o potencial de curto prazo, sem abrir uma única loja.",
             _share(below.mean(), label="das lojas abaixo da mediana", tone="negative"),
+        ),
+        Insight(
+            f"Comparar só contra a UF mistura formatos: {integer(changed)} lojas "
+            f"({pct(changed_share, signed=False)}) mudam de classe quando o benchmark passa a ser o "
+            "grupo comparável (região + faixa de área).",
+            _share(changed_share, label="mudam de classe no benchmark por porte", tone="neutral"),
         ),
         Insight(
             f"UF mais produtiva: {best['state']} ({brl(best['sales_per_m2_current'])}/m²); "

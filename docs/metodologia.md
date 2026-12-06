@@ -143,6 +143,26 @@ desvio = venda/m²_loja / mediana_UF - 1
 O limiar é **inclusivo** nos dois extremos e vem de
 `config.productivity.threshold_pct`.
 
+### 4.3 Grupo comparável (porte)
+
+Comparar toda a rede contra a mesma mediana mistura formatos: uma loja de 900 m² e uma
+de 3.000 m² têm produtividade estruturalmente diferente. Por isso cada loja também é
+comparada ao **grupo comparável**:
+
+```
+grupo = região × faixa de área (até 1.200 / 1.200–1.800 / 1.800–2.500 / acima de 2.500 m²)
+benchmark_peer = mediana da venda/m² do grupo
+```
+
+Fallback explícito, nesta ordem: grupo regional (n ≥ 8) → faixa nacional (n ≥ 8) →
+mediana da região. O campo `peer_scope` registra qual recorte foi usado em cada loja,
+então o benchmark é auditável.
+
+**Por que importa:** no dataset atual o efeito de porte é monotônico — a mediana da
+faixa até 1.200 m² é **+56%** acima da rede, e a acima de 2.500 m² é **−36%**. Com o
+benchmark por porte, **92 de 330 lojas (28%)** mudam de classe: quase um terço do
+diagnóstico de produtividade era explicado por tamanho, não por execução.
+
 ---
 
 ## 5. Priorização de ações
