@@ -182,5 +182,5 @@ contas verificáveis à mão.
 | Sem banco de dados | Recalcular sempre | Zero infra; reprodutível em CI |
 | Excel via openpyxl | Sem fórmulas nativas | Arquivo pequeno e determinístico |
 | HTML estático + JSON | Sem backend | Abre offline, versionável, hospedável em Pages |
-| `scipy` opcional | Import tardio | Instalação enxuta; teste roda sem ele |
+| `scipy` com import tardio | Uma dependência a mais | O import do pacote não paga o custo; o teste de Kruskal-Wallis só carrega quando roda |
 | Grego/estatística no núcleo | Mais código | Decisões defensáveis em comitê |

@@ -177,7 +177,7 @@ def kruskal_h(groups: dict[str, pd.Series]) -> dict[str, float]:
     if len(clean) < 2:
         return {"statistic": float("nan"), "pvalue": float("nan"), "groups": len(clean)}
 
-    from scipy.stats import kruskal  # import tardio: dependência opcional
+    from scipy.stats import kruskal  # import tardio: não pesa o import do pacote
 
     try:
         result = kruskal(*clean.values())

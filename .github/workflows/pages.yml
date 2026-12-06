@@ -2,6 +2,7 @@ name: Publicar demo (GitHub Pages)
 
 # Publica o relatório HTML de 4 páginas em https://lazaronathanaell.github.io/retail-growth-analytics/
 # Requisito único: Settings -> Pages -> Source = "GitHub Actions".
+# Enquanto o Pages não estiver habilitado, o job "check" pula o build em vez de falhar.
 
 on:
   push:
@@ -18,7 +19,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check:
+    name: Pages habilitado?
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - id: pages
+        name: Consultar configuração do Pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if curl -fsS \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "${{ github.api_url }}/repos/${{ github.repository }}/pages" > /dev/null; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Pages habilitado — seguindo com o build."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=GitHub Pages desabilitado::Ative Settings → Pages → Source: GitHub Actions e rode este workflow de novo."
+          fi
+
   build:
+    needs: check
+    if: needs.check.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,6 +73,7 @@ jobs:
 
   deploy:
     needs: build
+    if: needs.check.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
